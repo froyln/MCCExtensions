@@ -275,28 +275,34 @@ public class EndToEndAcceptanceIT {
     }
 
     @Test
-    public void liveCatalogueInstallChatBridgeBackupsAndDelegatedRng() throws Exception {
+    public void firstPartyExtensionsChatBridgeBackupsAndDelegatedRng() throws Exception {
         Assume.assumeTrue(Files.isRegularFile(kisdeJar()));
+        Path chatBridgeJar = Paths.get("/home/froyln/Dev/MCCExtensions-ChatBridge/build/libs/chatbridge-1.0.0.jar");
+        Path backupsJar = Paths.get("/home/froyln/Dev/MCCExtensions-Backups/build/libs/backups-1.0.0.jar");
+        Path rngJar = Paths.get("/home/froyln/Dev/MCCExtensions-RNG/build/libs/rng-1.0.0.jar");
+        Assume.assumeTrue(Files.isRegularFile(chatBridgeJar) && Files.isRegularFile(backupsJar) && Files.isRegularFile(rngJar));
+
         String shaBefore = sha256(kisdeJar());
 
-        Path root = tmp.newFolder("catalogue-e2e").toPath();
+        Path root = tmp.newFolder("first-party-e2e").toPath();
         Path home = root.resolve("mccextensions");
         Path serverDir = root.resolve("server");
         prepareServerDir(serverDir);
         writeConfig(home, serverDir, kisdeJar(), "fail-fast", "delegated", true);
 
-        // 1. Run doctor, catalogue refresh, and install chatbridge + backups + rng via launcher CLI
+        Path extDir = home.resolve("extensions");
+        Files.createDirectories(extDir);
+        Files.copy(chatBridgeJar, extDir.resolve("chatbridge-1.0.0.jar"));
+        Files.copy(backupsJar, extDir.resolve("backups-1.0.0.jar"));
+        Files.copy(rngJar, extDir.resolve("rng-1.0.0.jar"));
+
+        // 1. Run doctor and list via launcher CLI
         assertEquals(0, runCli(home, "doctor"));
-        assertEquals(0, runCli(home, "catalogue", "refresh"));
-        assertEquals(0, runCli(home, "install", "chatbridge", "backups", "rng"));
+        assertEquals(0, runCli(home, "list"));
 
-        assertTrue(Files.isRegularFile(home.resolve("extensions/chatbridge-1.0.0.jar")));
-        assertTrue(Files.isRegularFile(home.resolve("extensions/backups-1.0.0.jar")));
-        assertTrue(Files.isRegularFile(home.resolve("extensions/rng-1.0.0.jar")));
-
-        // 2. Boot real Kisde-Carpet with all three catalogue-installed extensions + delegated /rng
+        // 2. Boot real Kisde-Carpet with all three first-party extensions + delegated /rng
         ManagedServerRun run = startLauncher(home, false);
-        assertTrue("Boot with catalogue extensions failed:\n" + run.logs(), run.waitForLog("Done (", 45));
+        assertTrue("Boot with first-party extensions failed:\n" + run.logs(), run.waitForLog("Done (", 45));
 
         run.sendLine("chatbridge status");
         assertTrue("ChatBridge status missing:\n" + run.logs(), run.waitForLog("[ChatBridge] enabled=false", 10));

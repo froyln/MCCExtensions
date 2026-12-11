@@ -4,7 +4,7 @@
 
 | Component | Responsibility |
 |---|---|
-| **Launcher** (`mccextensions-launcher`) | CLI, `config.yml`, Java 8 check, RO server JAR pre-flight, child JVM spawn, transparent I/O passthrough, signal/EOF shutdown, staged backup restores, catalogue package manager. |
+| **Launcher** (`mccextensions-launcher`) | CLI, `config.yml`, Java 8 check, RO server JAR pre-flight, child JVM spawn, transparent I/O passthrough, signal/EOF shutdown, staged backup restores. |
 | **Agent** (`mccextensions-agent`) | `-javaagent` `Premain`, relocated ASM (`mccextensions.shaded.org.objectweb.asm`), `TransformAudit`, `BasicVerifier` bytecode checks, `ParentLivenessWatchdog`. |
 | **Runtime** (`mccextensions-runtime`) | Extension discovery, SemVer & capability checks, DAG dependency sort, isolated `ExtensionClassLoader`, `RegistrationTransaction` rollback, `ExtensionRuleRegistry`, `LosslessCarpetConfStore`, `RuntimeBridge`. |
 | **Adapter** (`mccextensions-adapter-kisde-1.12.2`) | 2-tier SHA-256 + structural bytecode fingerprinting, 1.12.2 Notch mappings, `JarInspectingClassWriter`, 10 ASM patches, generated `CommandBase` proxy, `KisdeServerBridge`. |

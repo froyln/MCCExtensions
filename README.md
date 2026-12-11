@@ -28,7 +28,7 @@ MCCExtensions launches an unmodified Kisde-Carpet 1.12.2 server JAR as a managed
 - **Isolated Extension Runtime**: SemVer & capability checks, DAG dependency resolution, per-extension classloaders, and transactional rollback on partial initialization failure.
 - **Optional Built-In Features**: Toggle or delegate Kisde-Carpet built-ins such as `/rng` during managed launches while leaving direct launches untouched.
 - **MCDReforged Coexistence**: Transparent console passthrough (`--managed-by-external`), exit-code propagation, and parent-liveness watchdog preventing orphaned server JVMs.
-- **Extension Catalogue & CLI**: Search, verify compatibility, install, update, remove, and roll back extensions with SHA-256 verification.
+- **Verified Extension JARs**: Drop Java 8 extension JARs into `mccextensions/extensions/` and validate bytecode compatibility and manifests with `verify-jar` and `list`.
 
 ## Requirements
 
@@ -69,9 +69,9 @@ jvm:
    ```bash
    java -jar mccextensions/mccextensions.jar run --home mccextensions
    ```
-2. Install extensions from the catalogue:
+2. Add extension JARs to `mccextensions/extensions/` and inspect them:
    ```bash
-   java -jar mccextensions/mccextensions.jar install chatbridge backups
+   java -jar mccextensions/mccextensions.jar list --home mccextensions
    ```
 3. Or launch Kisde-Carpet directly without MCCExtensions at any time:
    ```bash
@@ -81,7 +81,6 @@ jvm:
 ## Ecosystem
 
 - **Developer Starter Template**: [`MCCExtensions-Template`](https://github.com/froyln/MCCExtensions-Template)
-- **Extension Catalogue**: [`MCCExtensions-Catalogue`](https://github.com/froyln/MCCExtensions-Catalogue)
 - **First-Party Extensions**: [`MCCExtensions-ChatBridge`](https://github.com/froyln/MCCExtensions-ChatBridge), [`MCCExtensions-Backups`](https://github.com/froyln/MCCExtensions-Backups), [`MCCExtensions-RNG`](https://github.com/froyln/MCCExtensions-RNG)
 
 ## Building from Source

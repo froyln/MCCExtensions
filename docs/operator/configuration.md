@@ -41,11 +41,6 @@ lifecycle:
   stdinEofStopsServer: true           # Close of parent stdin triggers graceful server stop
   passthroughLogs: true               # Keep stdout untouched for MCDReforged parsers
   stagedRestoreEnabled: true          # Apply pending backup restore on exit code 75 (standalone only)
-
-catalogue:
-  sources:
-    - name: "official"
-      url: "https://raw.githubusercontent.com/froyln/MCCExtensions-Catalogue/main/catalogue.json"
 ```
 
 ## Pointing at an Existing Server

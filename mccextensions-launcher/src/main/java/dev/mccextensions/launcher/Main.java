@@ -2,16 +2,19 @@ package dev.mccextensions.launcher;
 
 import dev.mccextensions.api.ApiVersion;
 import dev.mccextensions.api.ExtensionMetadata;
-import dev.mccextensions.launcher.catalogue.CatalogueIndex;
-import dev.mccextensions.launcher.catalogue.CatalogueManager;
-import dev.mccextensions.launcher.catalogue.LockfileStore;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.List;
-import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.stream.Stream;
 
 public final class Main {
     public static final String VERSION = "1.0.0";
@@ -29,7 +32,6 @@ public final class Main {
             String overrideServerJar = null;
             boolean managedByExternal = false;
             boolean allowUnsupportedJava = false;
-            boolean force = false;
             List<String> positional = new ArrayList<>();
 
             for (int i = 0; i < args.length; i++) {
@@ -46,8 +48,6 @@ public final class Main {
                     managedByExternal = true;
                 } else if ("--allow-unsupported-java".equals(a)) {
                     allowUnsupportedJava = true;
-                } else if ("--force".equals(a)) {
-                    force = true;
                 } else if ("--version".equals(a) || "-v".equals(a)) {
                     System.out.println("MCCExtensions " + VERSION + " (API " + ApiVersion.CURRENT + ")");
                     return 0;
@@ -88,114 +88,29 @@ public final class Main {
                 managedByExternal = true;
             }
 
-            if ("run".equals(cmd)) {
-                ChildProcessSupervisor sup = new ChildProcessSupervisor(homeDir, cfg, managedByExternal, allowUnsupportedJava);
-                return sup.run();
-            }
-
-            if ("doctor".equals(cmd) || "check".equals(cmd)) {
-                return runDoctor(homeDir, cfg, allowUnsupportedJava);
-            }
-
-            if ("backup-apply".equals(cmd)) {
-                boolean applied = StagedRestoreExecutor.applyPendingRestore(homeDir, cfg.resolveServerDir(homeDir));
-                System.out.println(applied ? "Staged backup restore applied cleanly." : "No pending staged backup restore found.");
-                return 0;
-            }
-
-            if ("verify-jar".equals(cmd) && positional.size() >= 2) {
-                Path jar = Paths.get(positional.get(1));
-                CatalogueManager.verifyExtensionJarQuick(jar, null, null);
-                ExtensionMetadata meta = CatalogueManager.readMetadata(jar);
-                System.out.println("VALID: " + meta.id() + " v" + meta.version() + " (Java 8, API " + meta.apiVersion() + ")");
-                return 0;
-            }
-
-            CatalogueManager cat = new CatalogueManager(homeDir, cfg);
             switch (cmd) {
-                case "catalogue":
-                    if (positional.size() >= 2 && "refresh".equals(positional.get(1))) {
-                        CatalogueIndex idx = cat.refresh();
-                        System.out.println("Refreshed catalogue (" + idx.extensions.size() + " extensions).");
-                        return 0;
-                    }
-                    printUsage();
-                    return 2;
-                case "search":
-                    String q = positional.size() >= 2 ? positional.get(1) : "";
-                    for (CatalogueIndex.Entry e : cat.search(q)) {
-                        System.out.println(e.id + " - " + e.name + ": " + e.summary);
-                    }
-                    return 0;
-                case "info":
-                    if (positional.size() < 2) {
-                        System.err.println("Usage: info <id>");
-                        return 2;
-                    }
-                    CatalogueIndex.Entry e = cat.loadOrRefresh().findById(positional.get(1));
-                    if (e == null) {
-                        System.err.println("Unknown extension: " + positional.get(1));
-                        return 1;
-                    }
-                    System.out.println(e.name + " (" + e.id + ")");
-                    System.out.println("Summary: " + e.summary);
-                    System.out.println("Repository: " + e.repository);
-                    System.out.println("Releases:");
-                    for (CatalogueIndex.Release r : e.releases) {
-                        System.out.println("  - " + r.version + (r.yanked ? " [YANKED]" : "") + " (API " + r.apiVersion + ")");
-                    }
-                    return 0;
-                case "install":
-                    if (positional.size() < 2) {
-                        System.err.println("Usage: install <id[@version]> [...]");
-                        return 2;
-                    }
-                    for (int i = 1; i < positional.size(); i++) {
-                        LockfileStore.InstalledRecord rec = cat.install(positional.get(i), force);
-                        System.out.println("Installed " + rec.id + " v" + rec.version + " (" + rec.jarFileName + ")");
-                    }
-                    return 0;
-                case "update": {
-                    LockfileStore.Lockfile lf = new LockfileStore().read(cat.lockfilePath());
-                    cat.refresh();
-                    if (positional.size() >= 2 && !"--all".equals(positional.get(1))) {
-                        LockfileStore.InstalledRecord rec = cat.install(positional.get(1), force);
-                        System.out.println("Updated " + rec.id + " -> v" + rec.version);
-                    } else {
-                        for (String id : new ArrayList<>(lf.installed.keySet())) {
-                            LockfileStore.InstalledRecord rec = cat.install(id, force);
-                            System.out.println("Updated " + rec.id + " -> v" + rec.version);
-                        }
-                    }
+                case "run": {
+                    ChildProcessSupervisor sup = new ChildProcessSupervisor(homeDir, cfg, managedByExternal, allowUnsupportedJava);
+                    return sup.run();
+                }
+                case "doctor":
+                case "check":
+                    return runDoctor(homeDir, cfg, allowUnsupportedJava);
+                case "list":
+                    return listExtensions(cfg.resolveExtensionsDir(homeDir));
+                case "backup-apply": {
+                    boolean applied = StagedRestoreExecutor.applyPendingRestore(homeDir, cfg.resolveServerDir(homeDir));
+                    System.out.println(applied ? "Staged backup restore applied cleanly." : "No pending staged backup restore found.");
                     return 0;
                 }
-                case "remove":
+                case "verify-jar": {
                     if (positional.size() < 2) {
-                        System.err.println("Usage: remove <id>");
+                        System.err.println("Usage: verify-jar <path-to-extension.jar>");
                         return 2;
                     }
-                    boolean removed = cat.remove(positional.get(1), force);
-                    System.out.println(removed ? "Removed " + positional.get(1) + " (moved to rollback/; carpet.conf preserved)"
-                            : "Extension not installed: " + positional.get(1));
-                    return removed ? 0 : 1;
-                case "rollback":
-                    if (positional.size() < 2) {
-                        System.err.println("Usage: rollback <id> [version]");
-                        return 2;
-                    }
-                    String targetVer = positional.size() >= 3 ? positional.get(2) : null;
-                    LockfileStore.InstalledRecord rolled = cat.rollback(positional.get(1), targetVer, force);
-                    System.out.println("Rolled back " + rolled.id + " to v" + rolled.version);
-                    return 0;
-                case "list": {
-                    LockfileStore.Lockfile lf = new LockfileStore().read(cat.lockfilePath());
-                    if (lf.installed.isEmpty()) {
-                        System.out.println("No catalogue-managed extensions installed.");
-                    } else {
-                        for (Map.Entry<String, LockfileStore.InstalledRecord> ent : lf.installed.entrySet()) {
-                            System.out.println(ent.getKey() + " v" + ent.getValue().version + " (" + ent.getValue().jarFileName + ")");
-                        }
-                    }
+                    Path jar = Paths.get(positional.get(1));
+                    ExtensionMetadata meta = verifyExtensionJar(jar);
+                    System.out.println("VALID: " + meta.id() + " v" + meta.version() + " (Java 8, API " + meta.apiVersion() + ")");
                     return 0;
                 }
                 default:
@@ -206,6 +121,62 @@ public final class Main {
         } catch (Throwable t) {
             System.err.println("[MCCExtensions] " + t.getMessage());
             return 1;
+        }
+    }
+
+    private static int listExtensions(Path extensionsDir) throws IOException {
+        if (!Files.isDirectory(extensionsDir)) {
+            System.out.println("No extensions directory at " + extensionsDir);
+            return 0;
+        }
+        List<Path> jars = new ArrayList<>();
+        try (Stream<Path> s = Files.list(extensionsDir)) {
+            s.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".jar"))
+             .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+             .forEach(jars::add);
+        }
+        if (jars.isEmpty()) {
+            System.out.println("No extension JARs found in " + extensionsDir);
+            return 0;
+        }
+        for (Path jar : jars) {
+            try {
+                ExtensionMetadata meta = verifyExtensionJar(jar);
+                System.out.println(meta.id() + " v" + meta.version() + " (" + jar.getFileName() + ")");
+            } catch (Exception e) {
+                System.out.println("INVALID (" + jar.getFileName() + "): " + e.getMessage());
+            }
+        }
+        return 0;
+    }
+
+    public static ExtensionMetadata verifyExtensionJar(Path jar) throws IOException {
+        try (JarFile jf = new JarFile(jar.toFile())) {
+            JarEntry metaEntry = jf.getJarEntry("mccextension.json");
+            if (metaEntry == null) {
+                throw new IllegalArgumentException("Missing mccextension.json in " + jar.getFileName());
+            }
+            ExtensionMetadata meta;
+            try (InputStream is = jf.getInputStream(metaEntry)) {
+                meta = ExtensionMetadata.parse(is);
+            }
+            Enumeration<JarEntry> entries = jf.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry e = entries.nextElement();
+                if (e.getName().endsWith(".class") && !"module-info.class".equals(e.getName())) {
+                    byte[] hdr = new byte[8];
+                    try (InputStream is = jf.getInputStream(e)) {
+                        if (is.read(hdr) == 8) {
+                            int major = ((hdr[6] & 0xFF) << 8) | (hdr[7] & 0xFF);
+                            if (major > 52) {
+                                throw new IllegalStateException("Class " + e.getName()
+                                        + " targets bytecode major " + major + " (> 52 / Java 8)");
+                            }
+                        }
+                    }
+                }
+            }
+            return meta;
         }
     }
 
@@ -249,20 +220,13 @@ public final class Main {
     }
 
     private static void printUsage() {
-        System.out.println("MCCExtensions " + VERSION + " - Standalone Java 8 Launcher & Extension Manager\n"
+        System.out.println("MCCExtensions " + VERSION + " - Standalone Java 8 Launcher & Extension Runtime\n"
                 + "Usage: java -jar mccextensions.jar [options] <command>\n\n"
                 + "Commands:\n"
                 + "  init                      Initialize default mccextensions/ layout and config.yml\n"
                 + "  run                       Launch the managed Minecraft server child JVM\n"
                 + "  doctor | check            Run Java 8, server JAR, and adapter compatibility checks\n"
-                + "  catalogue refresh         Refresh cached extension catalogue index\n"
-                + "  search [query]            Search catalogue extensions\n"
-                + "  info <id>                 Show extension details and releases\n"
-                + "  install <id[@ver]>        Install extension(s) with SHA-256 & compatibility checks\n"
-                + "  update [id|--all]         Update installed extension(s)\n"
-                + "  remove <id>               Remove extension (preserves carpet.conf & keeps rollback copy)\n"
-                + "  rollback <id> [ver]       Roll back an extension to a previous version\n"
-                + "  list                      List installed extensions\n"
+                + "  list                      List extension JARs present in extensions/\n"
                 + "  backup-apply              Apply a pending staged backup restore while server is stopped\n"
                 + "  verify-jar <jar>          Verify an extension JAR (Java 8, metadata, structure)\n\n"
                 + "Options:\n"
@@ -270,7 +234,6 @@ public final class Main {
                 + "  --config <file>           Path to config.yml\n"
                 + "  --server-dir <dir>        Override server directory\n"
                 + "  --server-jar <jar>        Override server JAR path\n"
-                + "  --managed-by-external     Transparent supervisor mode (for MCDReforged)\n"
-                + "  --force                   Override running-server lock check\n");
+                + "  --managed-by-external     Transparent supervisor mode (for MCDReforged)\n");
     }
 }

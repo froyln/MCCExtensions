@@ -20,7 +20,7 @@ Integration tests read a copy of `/home/froyln/Dev/Kisde-carpet/build/distributi
 - `mccextensions-runtime/` — extension discovery, dependency DAG, isolated `ExtensionClassLoader`, transactional registration, `ExtensionRuleRegistry`, and `LosslessCarpetConfStore`
 - `mccextensions-agent/` — `-javaagent` entry point (`Premain`), relocated ASM transform pipeline, `JarInspectingClassWriter`, `TransformAudit`, `ParentLivenessWatchdog`
 - `mccextensions-adapter-kisde-1.12.2/` — Kisde-Carpet 1.12.2 build fingerprinting, Notch mappings, in-memory bytecode patches, and API bridge implementations
-- `mccextensions-launcher/` — standalone CLI + child JVM supervisor, `config.yml`, console passthrough, MCDR coexistence, staged backup restore, and catalogue package manager
+- `mccextensions-launcher/` — standalone CLI + child JVM supervisor, `config.yml`, console passthrough, MCDR coexistence, and staged backup restore
 - `integration-tests/` — end-to-end headless server, rollback, MCDR, and checksum verification tests
 - `docs/` — durable operator, developer, and architecture documentation ([docs/README.md](docs/README.md))
 

@@ -16,8 +16,8 @@ my-mc-server/
 │   ├── config/                         # Per-extension YAML config files
 │   ├── adapters/                       # Bundled server adapters (auto-extracted)
 │   ├── runtime/                        # Bundled agent, API, and runtime (auto-extracted)
-│   ├── rollback/                       # Previous extension JARs for rollback
-│   ├── cache/                          # Catalogue cache and temporary bootstrap files
+│   ├── rollback/                       # Pre-restore world backups from staged restores
+│   ├── cache/                          # Runtime lockfile and temporary bootstrap files
 │   └── logs/                           # Launcher diagnostic logs
 └── server/
     ├── Kisde-Carpet-1.12.2.jar         # UNMODIFIED on disk

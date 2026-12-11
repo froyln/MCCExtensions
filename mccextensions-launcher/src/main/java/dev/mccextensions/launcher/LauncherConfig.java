@@ -50,12 +50,8 @@ public final class LauncherConfig {
     public boolean passthroughLogs = true;
     public boolean stagedRestoreEnabled = true;
 
-    // catalogue
-    public List<String> catalogueUrls = new ArrayList<>();
-
     public LauncherConfig() {
         builtInFeatures.put("rng", "enabled");
-        catalogueUrls.add("https://raw.githubusercontent.com/froyln/MCCExtensions-Catalogue/main/catalogue.json");
     }
 
     @SuppressWarnings("unchecked")
@@ -127,23 +123,6 @@ public final class LauncherConfig {
             cfg.passthroughLogs = boolVal(lifecycle.get("passthroughLogs"), cfg.passthroughLogs);
             cfg.stagedRestoreEnabled = boolVal(lifecycle.get("stagedRestoreEnabled"), cfg.stagedRestoreEnabled);
         }
-
-        Map<String, Object> catalogue = mapVal(root.get("catalogue"));
-        if (catalogue != null) {
-            Object sources = catalogue.get("sources");
-            if (sources instanceof List) {
-                List<String> urls = new ArrayList<>();
-                for (Object item : (List<?>) sources) {
-                    if (item instanceof Map) {
-                        Object u = ((Map<?, ?>) item).get("url");
-                        if (u != null) urls.add(String.valueOf(u));
-                    } else if (item != null) {
-                        urls.add(String.valueOf(item));
-                    }
-                }
-                if (!urls.isEmpty()) cfg.catalogueUrls = urls;
-            }
-        }
         return cfg;
     }
 
@@ -177,11 +156,7 @@ public final class LauncherConfig {
                 + "  forceKillGraceSeconds: 10\n"
                 + "  stdinEofStopsServer: true\n"
                 + "  passthroughLogs: true\n"
-                + "  stagedRestoreEnabled: true\n"
-                + "catalogue:\n"
-                + "  sources:\n"
-                + "    - name: \"official\"\n"
-                + "      url: \"https://raw.githubusercontent.com/froyln/MCCExtensions-Catalogue/main/catalogue.json\"\n";
+                + "  stagedRestoreEnabled: true\n";
         Files.createDirectories(file.getParent());
         Files.write(file, content.getBytes(StandardCharsets.UTF_8));
     }

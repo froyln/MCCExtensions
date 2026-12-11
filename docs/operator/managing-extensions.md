@@ -1,39 +1,30 @@
 # Managing Extensions
 
-## Installing from the Catalogue
+## Installing Extensions
 
-1. Refresh the catalogue index:
+1. Download or build the extension's Java 8 `.jar` file.
+2. Optionally validate its manifest and Java 8 bytecode compatibility before placing it on the server:
    ```bash
-   java -jar mccextensions.jar catalogue refresh
+   java -jar mccextensions.jar verify-jar path/to/extension.jar
    ```
-2. Search or inspect an extension:
+3. Copy the `.jar` into `mccextensions/extensions/` (or the path configured under `extensions.directory` in `config.yml`).
+4. List discovered extensions:
    ```bash
-   java -jar mccextensions.jar search chat
-   java -jar mccextensions.jar info chatbridge
+   java -jar mccextensions.jar list --home mccextensions
    ```
-3. Install (with automatic SHA-256 verification and compatibility checks across launcher, adapter, server build, and API version):
-   ```bash
-   java -jar mccextensions.jar install chatbridge backups
-   ```
-4. Restart the server for new extensions to load.
+5. Restart the server for new or updated extensions to load.
 
-## Updating and Rolling Back
+## Updating Extensions
 
-```bash
-java -jar mccextensions.jar update --all
-# If an update causes trouble, roll back atomically:
-java -jar mccextensions.jar rollback chatbridge 1.0.0
-```
-
-Previous JARs are archived in `mccextensions/rollback/<id>/` and tracked in `mccextensions/extensions-lock.json`.
+Stop the server, replace the old `.jar` in `mccextensions/extensions/` with the new release `.jar`, and start the server again. Extension configs in `mccextensions/config/` and Carpet rule defaults in `world/carpet.conf` are preserved across updates.
 
 ## Removing & Reinstalling Extensions (Lossless `carpet.conf`)
 
-When you remove an extension (`java -jar mccextensions.jar remove chatbridge` or delete its JAR from `extensions/`) and restart:
+When you remove an extension (delete its JAR from `mccextensions/extensions/`) and restart:
 
 - All Carpet rules and commands registered by that extension disappear cleanly from `/carpet`, tab completion, `/help`, and CarpetClient sync.
 - Its saved lines in `world/carpet.conf` are **preserved losslessly** on disk—even if you run `/carpet setDefault` or `/carpet removeDefault` on other rules while the extension is absent.
-- When you reinstall the extension and restart, its saved `carpet.conf` settings are automatically restored before worlds load.
+- When you place the extension JAR back in `mccextensions/extensions/` and restart, its saved `carpet.conf` settings are automatically restored before worlds load.
 
 ## Failure Policies (`extensions.failurePolicy`)
 
