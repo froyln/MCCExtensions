@@ -1,0 +1,12 @@
+rootProject.name = 'mccextensions'
+
+include(
+    'mccextensions-api',
+    'mccextensions-testkit',
+    'mccextensions-gradle-plugin',
+    'mccextensions-runtime',
+    'mccextensions-agent',
+    'mccextensions-adapter-kisde-1.12.2',
+    'mccextensions-launcher',
+    'integration-tests'
+)

@@ -1,0 +1,19 @@
+plugins {
+    id 'java-gradle-plugin'
+    id 'maven-publish'
+}
+
+dependencies {
+    implementation project(':mccextensions-api')
+    implementation 'org.ow2.asm:asm:9.7.1'
+    implementation 'com.google.code.gson:gson:2.10.1'
+}
+
+gradlePlugin {
+    plugins {
+        mccExtensions {
+            id = 'dev.mccextensions.extension'
+            implementationClass = 'dev.mccextensions.gradle.MccExtensionsPlugin'
+        }
+    }
+}

@@ -1,0 +1,79 @@
+package dev.mccextensions.api;
+
+import dev.mccextensions.api.rule.RuleCategoryTag;
+import dev.mccextensions.api.rule.RuleDefinition;
+import org.junit.Test;
+
+import static org.junit.Assert.*;
+
+public class ApiCoreTest {
+    @Test
+    public void semVerRangeMatching() {
+        SemVer v = SemVer.parse("1.2.3");
+        assertTrue(v.satisfies("^1.0.0"));
+        assertTrue(v.satisfies(">=1.0.0 <2.0.0"));
+        assertTrue(v.satisfies("~1.2.0"));
+        assertFalse(v.satisfies("^2.0.0"));
+        assertFalse(v.satisfies("<1.2.3"));
+        assertTrue(SemVer.parse("0.2.5").satisfies("^0.2.0"));
+        assertFalse(SemVer.parse("0.3.0").satisfies("^0.2.0"));
+    }
+
+    @Test
+    public void metadataParsingAndValidation() {
+        String json = "{"
+                + "\"schemaVersion\": 1,"
+                + "\"id\": \"chatbridge\","
+                + "\"name\": \"ChatBridge\","
+                + "\"version\": \"1.0.0\","
+                + "\"javaVersion\": 8,"
+                + "\"entrypoint\": \"com.example.ChatBridge\","
+                + "\"apiVersion\": \"^1.0.0\","
+                + "\"capabilities\": {\"required\": [\"carpet.rules\", \"commands\"]},"
+                + "\"adapters\": {\"kisde-carpet-1.12.2\": \">=1.0.0 <2.0.0\"}"
+                + "}";
+        ExtensionMetadata meta = ExtensionMetadata.parse(json);
+        assertEquals("chatbridge", meta.id());
+        assertEquals(SemVer.parse("1.0.0"), meta.semVer());
+        assertEquals(2, meta.capabilities().required().size());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void metadataRejectsNonJava8() {
+        String json = "{\"schemaVersion\":1,\"id\":\"bad\",\"name\":\"Bad\",\"version\":\"1.0.0\","
+                + "\"javaVersion\":17,\"entrypoint\":\"a.B\",\"apiVersion\":\"^1.0.0\"}";
+        ExtensionMetadata.parse(json);
+    }
+
+    @Test
+    public void ruleDefinitionEnforcesDefaultInOptions() {
+        RuleDefinition<Integer> valid = RuleDefinition.integer("backupSlots", 5)
+                .desc("Number of backup slots")
+                .categories(RuleCategoryTag.FEATURE)
+                .options(3, 5, 10)
+                .build();
+        assertEquals(Integer.valueOf(5), valid.defaultValue());
+        assertEquals(3, valid.options().size());
+
+        try {
+            RuleDefinition.integer("brokenRule", 7)
+                    .desc("Broken options")
+                    .options(1, 2, 3)
+                    .build();
+            fail("Expected IllegalArgumentException when default is not in options");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("Carpet Client"));
+        }
+    }
+
+    @Test
+    public void commandPermissionRuleDefaultsAndValidation() {
+        RuleDefinition<String> rule = RuleDefinition.commandPermission("commandDemo", "ops")
+                .desc("Demo command permission")
+                .build();
+        assertTrue(rule.validator().validate(null, "true").isValid());
+        assertTrue(rule.validator().validate(null, "ops").isValid());
+        assertTrue(rule.validator().validate(null, "2").isValid());
+        assertFalse(rule.validator().validate(null, "admin").isValid());
+    }
+}

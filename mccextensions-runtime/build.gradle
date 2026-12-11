@@ -1,0 +1,21 @@
+plugins {
+    id 'java-library'
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    api project(':mccextensions-api')
+    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation 'org.yaml:snakeyaml:2.2'
+    implementation 'org.ow2.asm:asm:9.7.1'
+}
+
+shadowJar {
+    archiveClassifier.set('all')
+    relocate 'org.objectweb.asm', 'mccextensions.shaded.org.objectweb.asm'
+    relocate 'org.yaml.snakeyaml', 'mccextensions.shaded.org.yaml.snakeyaml'
+    dependencies {
+        exclude(project(':mccextensions-api'))
+        exclude(dependency('com.google.code.gson:gson:.*'))
+    }
+}

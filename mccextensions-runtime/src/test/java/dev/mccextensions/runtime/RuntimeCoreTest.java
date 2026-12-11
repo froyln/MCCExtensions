@@ -1,0 +1,135 @@
+package dev.mccextensions.runtime;
+
+import dev.mccextensions.api.ExtensionMetadata;
+import dev.mccextensions.api.rule.RuleCategoryTag;
+import dev.mccextensions.api.rule.RuleDefinition;
+import dev.mccextensions.api.rule.RuleHandle;
+import dev.mccextensions.api.rule.ValidationResult;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+public class RuntimeCoreTest {
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    @Test
+    public void losslessCarpetConfPreservesRemovedExtensionRules() throws Exception {
+        Path conf = tmp.newFolder().toPath().resolve("carpet.conf");
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+
+        store.setEntry(conf, "chatBridgeEnabled", "true");
+        store.setEntry(conf, "pushLimit", "16");
+        // Simulate chatBridge extension removed: operator changes pushLimit and removes another rule
+        store.setEntry(conf, "pushLimit", "20");
+
+        LosslessCarpetConfStore.ParsedConf parsed = store.read(conf);
+        Map<String, String> all = parsed.allEntries();
+        assertEquals("true", all.get("chatBridgeEnabled"));
+        assertEquals("20", all.get("pushLimit"));
+
+        // Active lookup when chatBridge is absent hides it while preserving on disk
+        Map<String, String> activeWithoutExt = parsed.activeEntries(k -> k.equalsIgnoreCase("pushLimit"));
+        assertFalse(activeWithoutExt.containsKey("chatBridgeEnabled"));
+        assertEquals("20", activeWithoutExt.get("pushLimit"));
+
+        // Removing pushLimit still preserves chatBridgeEnabled
+        store.removeEntry(conf, "pushLimit");
+        assertEquals("true", store.read(conf).allEntries().get("chatBridgeEnabled"));
+        assertFalse(store.read(conf).allEntries().containsKey("pushLimit"));
+    }
+
+    @Test
+    public void dependencyResolverOrdersDagAndDetectsCyclesAndConflicts() {
+        ExtensionDiscovery.DiscoveredExtension a = mockExt("alpha", "1.0.0", Collections.<String, String>emptyMap(), Collections.<String>emptyList(), Collections.<String>emptyList());
+        ExtensionDiscovery.DiscoveredExtension b = mockExt("beta", "1.0.0", Collections.singletonMap("alpha", "^1.0.0"), Collections.<String>emptyList(), Collections.<String>emptyList());
+        ExtensionDiscovery.DiscoveredExtension c = mockExt("gamma", "1.0.0", Collections.singletonMap("beta", "^1.0.0"), Collections.<String>emptyList(), Collections.<String>emptyList());
+
+        DependencyResolver resolver = new DependencyResolver();
+        List<ExtensionDiscovery.DiscoveredExtension> ordered = resolver.resolve(Arrays.asList(c, b, a));
+        assertEquals("alpha", ordered.get(0).metadata().id());
+        assertEquals("beta", ordered.get(1).metadata().id());
+        assertEquals("gamma", ordered.get(2).metadata().id());
+
+        // Cycle check
+        ExtensionDiscovery.DiscoveredExtension x = mockExt("x_ext", "1.0.0", Collections.singletonMap("y_ext", "^1.0.0"), Collections.<String>emptyList(), Collections.<String>emptyList());
+        ExtensionDiscovery.DiscoveredExtension y = mockExt("y_ext", "1.0.0", Collections.singletonMap("x_ext", "^1.0.0"), Collections.<String>emptyList(), Collections.<String>emptyList());
+        try {
+            resolver.resolve(Arrays.asList(x, y));
+            fail("Expected circular dependency failure");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("Circular"));
+        }
+
+        // Exclusive slot collision
+        ExtensionDiscovery.DiscoveredExtension s1 = mockExt("light_a", "1.0.0", Collections.<String, String>emptyMap(), Collections.<String>emptyList(), Collections.singletonList("lighting-engine"));
+        ExtensionDiscovery.DiscoveredExtension s2 = mockExt("light_b", "1.0.0", Collections.<String, String>emptyMap(), Collections.<String>emptyList(), Collections.singletonList("lighting-engine"));
+        try {
+            resolver.resolve(Arrays.asList(s1, s2));
+            fail("Expected exclusive slot collision");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("lighting-engine"));
+        }
+    }
+
+    @Test
+    public void ruleRegistryValidationPresetsAndRollback() {
+        ExtensionRuleRegistry reg = new ExtensionRuleRegistry();
+        RuleHandle<Integer> handle = reg.register("backups", RuleDefinition.integer("backupSlots", 5)
+                .desc("Backup slots")
+                .categories(RuleCategoryTag.FEATURE)
+                .tags("backups")
+                .options(3, 5, 10)
+                .creativeDefault("10")
+                .validator((ctx, v) -> v >= 1 && v <= 50 ? ValidationResult.accept() : ValidationResult.reject("out of range"))
+                .build());
+
+        assertEquals(Integer.valueOf(5), handle.get());
+        assertFalse(reg.set("backupSlots", "0", false));
+        assertEquals(Integer.valueOf(5), handle.get());
+        assertTrue(reg.set("backupSlots", "10", false));
+        assertEquals(Integer.valueOf(10), handle.get());
+
+        reg.resetToVanilla(false);
+        assertEquals(Integer.valueOf(5), handle.get());
+        reg.resetToCreative(false);
+        assertEquals(Integer.valueOf(10), handle.get());
+
+        assertTrue(reg.findAll("backups").contains("backupSlots"));
+        assertTrue(reg.findAll("extensions").contains("backupSlots"));
+
+        RegistrationTransaction tx = new RegistrationTransaction("backups");
+        tx.recordUndo(() -> reg.unregister("backupSlots"));
+        tx.rollback();
+        assertFalse(reg.hasExtensionRule("backupSlots"));
+    }
+
+    private static ExtensionDiscovery.DiscoveredExtension mockExt(String id, String version, Map<String, String> reqDeps,
+                                                                  List<String> conflicts, List<String> slots) {
+        StringBuilder depsJson = new StringBuilder("{");
+        int i = 0;
+        for (Map.Entry<String, String> e : reqDeps.entrySet()) {
+            if (i++ > 0) depsJson.append(',');
+            depsJson.append('"').append(e.getKey()).append("\":\"").append(e.getValue()).append('"');
+        }
+        depsJson.append('}');
+        StringBuilder slotsJson = new StringBuilder("[");
+        for (int j = 0; j < slots.size(); j++) {
+            if (j > 0) slotsJson.append(',');
+            slotsJson.append('"').append(slots.get(j)).append('"');
+        }
+        slotsJson.append(']');
+        String json = "{\"schemaVersion\":1,\"id\":\"" + id + "\",\"name\":\"" + id + "\",\"version\":\"" + version
+                + "\",\"javaVersion\":8,\"entrypoint\":\"a.B\",\"apiVersion\":\"^1.0.0\","
+                + "\"dependencies\":{\"required\":" + depsJson + "},\"exclusiveSlots\":" + slotsJson + "}";
+        return new ExtensionDiscovery.DiscoveredExtension(null, ExtensionMetadata.parse(json));
+    }
+}

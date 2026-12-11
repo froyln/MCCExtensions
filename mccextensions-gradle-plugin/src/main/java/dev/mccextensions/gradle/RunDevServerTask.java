@@ -1,0 +1,116 @@
+package dev.mccextensions.gradle;
+
+import org.gradle.api.DefaultTask;
+import org.gradle.api.GradleException;
+import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputFile;
+import org.gradle.api.tasks.Optional;
+import org.gradle.api.tasks.OutputDirectory;
+import org.gradle.api.tasks.TaskAction;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+
+public abstract class RunDevServerTask extends DefaultTask {
+    @InputFile
+    public abstract RegularFileProperty getExtensionJar();
+
+    @InputFile
+    @Optional
+    public abstract RegularFileProperty getLauncherJar();
+
+    @InputFile
+    @Optional
+    public abstract RegularFileProperty getServerJar();
+
+    @Input
+    public abstract Property<String> getJava8Executable();
+
+    @Input
+    public abstract Property<Boolean> getDebug();
+
+    @Input
+    public abstract Property<Integer> getDebugPort();
+
+    @OutputDirectory
+    public abstract DirectoryProperty getDevServerDir();
+
+    @TaskAction
+    public void run() throws Exception {
+        if (!getLauncherJar().isPresent() || !getServerJar().isPresent()) {
+            throw new GradleException("Configure mccextensions { launcherJar = ...; serverJar = ... } or pass -PmccextensionsLauncherJar and -PkisdeJar");
+        }
+        File launcher = getLauncherJar().get().getAsFile();
+        File server = getServerJar().get().getAsFile();
+        File extJar = getExtensionJar().get().getAsFile();
+
+        Path root = getDevServerDir().get().getAsFile().toPath();
+        Path home = root.resolve("mccextensions");
+        Path serverDir = root.resolve("server");
+        Path extensionsDir = home.resolve("extensions");
+        Files.createDirectories(extensionsDir);
+        Files.createDirectories(serverDir);
+
+        // Clean stale extension JARs and copy freshly built extension
+        try (java.util.stream.Stream<Path> s = Files.list(extensionsDir)) {
+            for (Path p : (Iterable<Path>) s::iterator) {
+                if (p.getFileName().toString().endsWith(".jar")) {
+                    Files.deleteIfExists(p);
+                }
+            }
+        }
+        Files.copy(extJar.toPath(), extensionsDir.resolve(extJar.getName()), StandardCopyOption.REPLACE_EXISTING);
+
+        Path eula = serverDir.resolve("eula.txt");
+        if (!Files.exists(eula)) {
+            Files.write(eula, "eula=true\n".getBytes(StandardCharsets.UTF_8));
+        }
+
+        String extraJvm = getDebug().get()
+                ? "    - \"-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=" + getDebugPort().get() + "\"\n"
+                : "";
+        String configYml = "schemaVersion: 1\n"
+                + "server:\n"
+                + "  directory: \"" + serverDir.toAbsolutePath() + "\"\n"
+                + "  jar: \"" + server.getAbsolutePath() + "\"\n"
+                + "  args: [\"nogui\"]\n"
+                + "jvm:\n"
+                + "  javaExecutable: \"" + getJava8Executable().get() + "\"\n"
+                + "  minMemory: \"512M\"\n"
+                + "  maxMemory: \"1G\"\n"
+                + (extraJvm.isEmpty() ? "  extraArgs: []\n" : "  extraArgs:\n" + extraJvm)
+                + "adapter:\n"
+                + "  id: \"auto\"\n"
+                + "  strictVerification: true\n"
+                + "  verifyBytecode: true\n"
+                + "extensions:\n"
+                + "  directory: \"extensions\"\n"
+                + "  configDirectory: \"config\"\n"
+                + "  failurePolicy: \"fail-fast\"\n";
+        Files.write(home.resolve("config.yml"), configYml.getBytes(StandardCharsets.UTF_8));
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(getJava8Executable().get());
+        cmd.add("-jar");
+        cmd.add(launcher.getAbsolutePath());
+        cmd.add("run");
+        cmd.add("--home");
+        cmd.add(home.toAbsolutePath().toString());
+
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        pb.directory(home.toFile());
+        pb.inheritIO();
+        int exit = pb.start().waitFor();
+        if (exit != 0) {
+            throw new GradleException("Dev server exited with non-zero code: " + exit);
+        }
+    }
+}

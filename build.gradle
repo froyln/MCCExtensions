@@ -1,0 +1,39 @@
+plugins {
+    id 'base'
+    id 'com.gradleup.shadow' version '8.3.6' apply false
+}
+
+allprojects {
+    group = property('projectGroup')
+    version = property('projectVersion')
+
+    repositories {
+        mavenCentral()
+    }
+}
+
+subprojects { sub ->
+    apply plugin: 'java'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(8)
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    dependencies {
+        testImplementation 'junit:junit:4.13.2'
+    }
+
+    test {
+        useJUnit()
+        testLogging {
+            events 'failed', 'skipped'
+            exceptionFormat 'full'
+        }
+    }
+}

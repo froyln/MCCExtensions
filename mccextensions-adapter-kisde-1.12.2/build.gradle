@@ -1,0 +1,26 @@
+plugins {
+    id 'java-library'
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    compileOnly project(':mccextensions-api')
+    compileOnly project(':mccextensions-runtime')
+    implementation 'org.ow2.asm:asm:9.7.1'
+    implementation 'org.ow2.asm:asm-tree:9.7.1'
+    implementation 'org.ow2.asm:asm-util:9.7.1'
+    implementation 'org.ow2.asm:asm-commons:9.7.1'
+    implementation 'com.google.code.gson:gson:2.10.1'
+
+    testImplementation project(':mccextensions-api')
+    testImplementation project(':mccextensions-runtime')
+    testImplementation project(':mccextensions-agent')
+}
+
+shadowJar {
+    archiveClassifier.set('all')
+    relocate 'org.objectweb.asm', 'mccextensions.shaded.org.objectweb.asm'
+    dependencies {
+        exclude(dependency('com.google.code.gson:gson:.*'))
+    }
+}

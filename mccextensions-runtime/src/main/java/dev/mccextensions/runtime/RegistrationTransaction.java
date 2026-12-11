@@ -1,0 +1,42 @@
+package dev.mccextensions.runtime;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Tracks all resources registered by an extension during onInitialize so any mid-init
+ * exception cleanly rolls back every rule, command, listener, and scheduled task in LIFO order.
+ */
+public final class RegistrationTransaction {
+    private final String extensionId;
+    private final List<Runnable> undoHandles = new ArrayList<>();
+    private boolean rolledBack = false;
+
+    public RegistrationTransaction(String extensionId) {
+        this.extensionId = extensionId;
+    }
+
+    public String extensionId() {
+        return extensionId;
+    }
+
+    public synchronized void recordUndo(Runnable undo) {
+        if (rolledBack) {
+            throw new IllegalStateException("Transaction for '" + extensionId + "' already rolled back");
+        }
+        undoHandles.add(undo);
+    }
+
+    public synchronized void rollback() {
+        if (rolledBack) return;
+        rolledBack = true;
+        for (int i = undoHandles.size() - 1; i >= 0; i--) {
+            try {
+                undoHandles.get(i).run();
+            } catch (Throwable t) {
+                System.err.println("[MCCExtensions] Error rolling back registration for '" + extensionId + "': " + t);
+            }
+        }
+        undoHandles.clear();
+    }
+}

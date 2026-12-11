@@ -1,0 +1,38 @@
+plugins {
+    id 'java'
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    compileOnly project(':mccextensions-api')
+    compileOnly project(':mccextensions-runtime')
+    implementation 'org.ow2.asm:asm:9.7.1'
+    implementation 'org.ow2.asm:asm-tree:9.7.1'
+    implementation 'org.ow2.asm:asm-util:9.7.1'
+    implementation 'org.ow2.asm:asm-commons:9.7.1'
+
+    testImplementation project(':mccextensions-api')
+    testImplementation project(':mccextensions-runtime')
+}
+
+jar {
+    manifest {
+        attributes(
+            'Premain-Class': 'dev.mccextensions.agent.Premain',
+            'Can-Redefine-Classes': 'false',
+            'Can-Retransform-Classes': 'false'
+        )
+    }
+}
+
+shadowJar {
+    archiveClassifier.set('all')
+    relocate 'org.objectweb.asm', 'mccextensions.shaded.org.objectweb.asm'
+    manifest {
+        attributes(
+            'Premain-Class': 'dev.mccextensions.agent.Premain',
+            'Can-Redefine-Classes': 'false',
+            'Can-Retransform-Classes': 'false'
+        )
+    }
+}

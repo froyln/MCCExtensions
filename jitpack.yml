@@ -1,0 +1,4 @@
+jdk:
+  - openjdk21
+install:
+  - ./gradlew :mccextensions-api:publishToMavenLocal :mccextensions-testkit:publishToMavenLocal :mccextensions-gradle-plugin:publishToMavenLocal -x test

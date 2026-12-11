@@ -1,0 +1,464 @@
+package dev.mccextensions.testkit;
+
+import dev.mccextensions.api.Extension;
+import dev.mccextensions.api.ExtensionContext;
+import dev.mccextensions.api.ExtensionMetadata;
+import dev.mccextensions.api.RuleSnapshot;
+import dev.mccextensions.api.ServerContext;
+import dev.mccextensions.api.ShutdownContext;
+import dev.mccextensions.api.WorldContext;
+import dev.mccextensions.api.capability.CapabilityRegistry;
+import dev.mccextensions.api.command.CommandContext;
+import dev.mccextensions.api.command.CommandRegistry;
+import dev.mccextensions.api.command.CommandSender;
+import dev.mccextensions.api.command.CommandSpec;
+import dev.mccextensions.api.command.TextComponent;
+import dev.mccextensions.api.event.EventBus;
+import dev.mccextensions.api.event.EventListener;
+import dev.mccextensions.api.event.Subscription;
+import dev.mccextensions.api.rule.RuleChangeContext;
+import dev.mccextensions.api.rule.RuleChangeListener;
+import dev.mccextensions.api.rule.RuleDefinition;
+import dev.mccextensions.api.rule.RuleHandle;
+import dev.mccextensions.api.rule.RuleRegistry;
+import dev.mccextensions.api.rule.ValidationResult;
+import dev.mccextensions.api.service.LifecycleService;
+import dev.mccextensions.api.service.MessageService;
+import dev.mccextensions.api.service.Scheduler;
+import dev.mccextensions.api.service.ServerExecutor;
+import dev.mccextensions.api.service.WorldSaveService;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Future;
+import java.util.logging.Logger;
+
+/**
+ * Offline unit-test harness for MCCExtensions authors. Simulates Carpet rule registration,
+ * carpet.conf persistence, commands, events, and transactional rollback without a Minecraft JAR.
+ */
+public final class MockServerHarness {
+    private final Path tempRoot;
+    private final Path configDir;
+    private final Path worldDir;
+    private final Map<String, RuleEntry<?>> rules = new LinkedHashMap<>();
+    private final Map<String, CommandSpec> commands = new LinkedHashMap<>();
+    private final Map<Class<?>, List<EventListener<?>>> listeners = new LinkedHashMap<>();
+    private final Map<String, String> savedCarpetConf = new LinkedHashMap<>();
+    private final List<String> broadcasts = new ArrayList<>();
+    private final List<String> consoleCommands = new ArrayList<>();
+    private final Map<Class<?>, Object> capabilityInstances = new LinkedHashMap<>();
+    private final Set<String> capabilityNames = new LinkedHashSet<>();
+    private final List<String> onlinePlayers = new ArrayList<>();
+    private boolean managedByExternal = false;
+    private Path lastStagedRestoreArchive;
+    private boolean shutdownRequested = false;
+
+    public MockServerHarness(Path tempRoot) {
+        this.tempRoot = tempRoot;
+        this.configDir = tempRoot.resolve("config");
+        this.worldDir = tempRoot.resolve("world");
+        try {
+            Files.createDirectories(configDir);
+            Files.createDirectories(worldDir);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        capabilityNames.add("carpet.rules");
+        capabilityNames.add("commands");
+        capabilityNames.add("events.chat");
+        capabilityNames.add("events.player");
+        capabilityNames.add("events.broadcast");
+        capabilityNames.add("scheduler");
+        capabilityNames.add("world.save");
+    }
+
+    public <T> MockServerHarness registerCapability(String name, Class<T> type, T instance) {
+        capabilityNames.add(name);
+        capabilityInstances.put(type, instance);
+        return this;
+    }
+
+    public MockServerHarness setManagedByExternal(boolean managed) {
+        this.managedByExternal = managed;
+        return this;
+    }
+
+    public MockServerHarness addOnlinePlayer(String name) {
+        this.onlinePlayers.add(name);
+        return this;
+    }
+
+    public MockServerHarness putSavedCarpetConf(String ruleName, String value) {
+        savedCarpetConf.put(ruleName, value);
+        return this;
+    }
+
+    public Map<String, String> savedCarpetConf() {
+        return Collections.unmodifiableMap(savedCarpetConf);
+    }
+
+    public boolean loadExtension(Extension extension, ExtensionMetadata metadata) throws Exception {
+        List<Runnable> undoStack = new ArrayList<>();
+        Path extDataDir = tempRoot.resolve("data").resolve(metadata.id());
+        Files.createDirectories(extDataDir);
+
+        ExtensionContext ctx = createContext(metadata, extDataDir, undoStack);
+        try {
+            extension.onInitialize(ctx);
+        } catch (Throwable t) {
+            for (int i = undoStack.size() - 1; i >= 0; i--) {
+                undoStack.get(i).run();
+            }
+            if (t instanceof Exception) throw (Exception) t;
+            throw new RuntimeException(t);
+        }
+
+        // Apply saved carpet.conf values
+        for (Map.Entry<String, String> e : savedCarpetConf.entrySet()) {
+            setRule(e.getKey(), e.getValue(), true);
+        }
+        extension.onRulesApplied(snapshot());
+        extension.onServerLoaded(new ServerContext() {
+            @Override public String serverModName() { return "Kisde-Carpet"; }
+            @Override public String minecraftVersion() { return "1.12.2"; }
+            @Override public String adapterId() { return "kisde-carpet-1.12.2"; }
+            @Override public int onlinePlayerCount() { return onlinePlayers.size(); }
+        });
+        extension.onWorldsLoaded(new WorldContext() {
+            @Override public String levelName() { return "world"; }
+            @Override public Path worldDirectory() { return worldDir; }
+            @Override public int dimensionCount() { return 3; }
+        });
+        return true;
+    }
+
+    public void shutdownExtension(Extension extension) {
+        extension.onShutdown(() -> "test-shutdown");
+    }
+
+    public boolean setRule(String ruleName, String value) {
+        return setRule(ruleName, value, false);
+    }
+
+    public boolean setRuleDefault(String ruleName, String value) {
+        if (!setRule(ruleName, value, false)) {
+            return false;
+        }
+        savedCarpetConf.put(actualRuleName(ruleName), getRule(ruleName));
+        return true;
+    }
+
+    public boolean removeRuleDefault(String ruleName) {
+        RuleEntry<?> entry = rules.get(ruleName.toLowerCase(Locale.ENGLISH));
+        if (entry == null) return false;
+        savedCarpetConf.remove(entry.def.name());
+        return setRule(ruleName, String.valueOf(entry.def.defaultValue()), false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean setRule(String ruleName, String value, boolean fromConfig) {
+        RuleEntry<Object> entry = (RuleEntry<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
+        if (entry == null) return false;
+        Object parsed = parseValue(entry.def.type(), value);
+        if (parsed == null) return false;
+        RuleChangeContext changeCtx = new RuleChangeContext() {
+            @Override public String ruleName() { return entry.def.name(); }
+            @Override public String rawValue() { return value; }
+            @Override public boolean fromConfig() { return fromConfig; }
+        };
+        if (entry.def.validator() != null) {
+            ValidationResult res = entry.def.validator().validate(changeCtx, parsed);
+            if (res == null || !res.isValid()) return false;
+        }
+        Object old = entry.value;
+        entry.value = parsed;
+        for (RuleChangeListener<Object> l : entry.listeners) {
+            l.onChanged(changeCtx, old, parsed);
+        }
+        return true;
+    }
+
+    public boolean hasRule(String name) {
+        return rules.containsKey(name.toLowerCase(Locale.ENGLISH));
+    }
+
+    public String getRule(String name) {
+        RuleEntry<?> e = rules.get(name.toLowerCase(Locale.ENGLISH));
+        return e == null ? "false" : String.valueOf(e.value);
+    }
+
+    public String actualRuleName(String name) {
+        RuleEntry<?> e = rules.get(name.toLowerCase(Locale.ENGLISH));
+        return e == null ? name : e.def.name();
+    }
+
+    public boolean hasCommand(String name) {
+        return commands.containsKey(name.toLowerCase(Locale.ENGLISH));
+    }
+
+    public void executeCommand(CommandSender sender, String line) throws Exception {
+        String trimmed = line.startsWith("/") ? line.substring(1).trim() : line.trim();
+        String[] parts = trimmed.split("\\s+");
+        String cmdName = parts[0].toLowerCase(Locale.ENGLISH);
+        CommandSpec spec = commands.get(cmdName);
+        if (spec == null) {
+            throw new IllegalArgumentException("Unknown command: " + cmdName);
+        }
+        if (spec.requiredOpLevel() > 0 && !sender.hasPermission(spec.requiredOpLevel(), spec.name())) {
+            throw new SecurityException("Permission denied for /" + spec.name());
+        }
+        if (spec.permissionRule() != null && !checkRulePermission(spec.permissionRule(), sender, spec.name())) {
+            throw new SecurityException("Command disabled by Carpet rule " + spec.permissionRule());
+        }
+        String[] args = new String[Math.max(0, parts.length - 1)];
+        if (args.length > 0) System.arraycopy(parts, 1, args, 0, args.length);
+        spec.executor().execute(buildCommandContext(sender, spec.name(), args));
+    }
+
+    public List<String> completeCommand(CommandSender sender, String cmdName, String... args) {
+        CommandSpec spec = commands.get(cmdName.toLowerCase(Locale.ENGLISH));
+        if (spec == null) return Collections.emptyList();
+        return spec.completer().complete(buildCommandContext(sender, spec.name(), args));
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T> void fireEvent(T event) {
+        List<EventListener<?>> list = listeners.get(event.getClass());
+        if (list == null) return;
+        for (EventListener<?> listener : new ArrayList<>(list)) {
+            ((EventListener<T>) listener).onEvent(event);
+        }
+    }
+
+    public List<String> broadcasts() { return Collections.unmodifiableList(broadcasts); }
+    public List<String> consoleCommands() { return Collections.unmodifiableList(consoleCommands); }
+    public Path configDirectory() { return configDir; }
+    public Path worldDirectory() { return worldDir; }
+    public Path lastStagedRestoreArchive() { return lastStagedRestoreArchive; }
+    public boolean isShutdownRequested() { return shutdownRequested; }
+
+    private boolean checkRulePermission(String ruleName, CommandSender sender, String cmdName) {
+        String val = getRule(ruleName);
+        if ("true".equalsIgnoreCase(val) || "0".equals(val)) return true;
+        if ("false".equalsIgnoreCase(val)) return false;
+        if ("ops".equalsIgnoreCase(val)) return sender.hasPermission(2, cmdName);
+        if (val.matches("[0-4]")) return sender.hasPermission(Integer.parseInt(val), cmdName);
+        return false;
+    }
+
+    private RuleSnapshot snapshot() {
+        Map<String, String> snap = new LinkedHashMap<>();
+        for (RuleEntry<?> e : rules.values()) {
+            snap.put(e.def.name(), String.valueOf(e.value));
+        }
+        return new RuleSnapshot() {
+            @Override public String get(String ruleName) { return getRule(ruleName); }
+            @Override public Map<String, String> allValues() { return Collections.unmodifiableMap(snap); }
+        };
+    }
+
+    private CommandContext buildCommandContext(CommandSender sender, String cmdName, String[] args) {
+        return new CommandContext() {
+            @Override public CommandSender sender() { return sender; }
+            @Override public String commandName() { return cmdName; }
+            @Override public String[] args() { return args; }
+            @Override public boolean isPermittedByRule(String ruleName) { return checkRulePermission(ruleName, sender, cmdName); }
+            @Override public ServerExecutor server() { return mockExecutor(); }
+            @Override public MessageService messages() { return mockMessages(); }
+            @Override public List<String> onlinePlayerNames() { return Collections.unmodifiableList(onlinePlayers); }
+        };
+    }
+
+    private ServerExecutor mockExecutor() {
+        return new ServerExecutor() {
+            @Override public boolean isMainThread() { return true; }
+            @Override public Future<?> runOnMainThread(Runnable task) {
+                task.run();
+                return CompletableFuture.completedFuture(null);
+            }
+            @Override public <V> Future<V> callOnMainThread(Callable<V> task) {
+                try {
+                    return CompletableFuture.completedFuture(task.call());
+                } catch (Exception e) {
+                    CompletableFuture<V> f = new CompletableFuture<>();
+                    f.completeExceptionally(e);
+                    return f;
+                }
+            }
+            @Override public int executeConsoleCommand(String commandLine) {
+                consoleCommands.add(commandLine);
+                return 1;
+            }
+        };
+    }
+
+    private MessageService mockMessages() {
+        return new MessageService() {
+            @Override public void broadcast(TextComponent message) { broadcasts.add(message.toPlainText()); }
+            @Override public void broadcast(TextComponent message, String originTag) { broadcasts.add(message.toPlainText()); }
+            @Override public void send(CommandSender target, TextComponent message) { target.sendMessage(message); }
+        };
+    }
+
+    private ExtensionContext createContext(ExtensionMetadata meta, Path extDataDir, List<Runnable> undo) {
+        Logger log = Logger.getLogger("mccextensions.test." + meta.id());
+        RuleRegistry ruleRegistry = new RuleRegistry() {
+            @Override
+            public <T> RuleHandle<T> register(RuleDefinition<T> definition) {
+                String key = definition.name().toLowerCase(Locale.ENGLISH);
+                if (rules.containsKey(key)) {
+                    throw new IllegalStateException("Duplicate rule: " + definition.name());
+                }
+                RuleEntry<T> entry = new RuleEntry<>(definition);
+                rules.put(key, entry);
+                undo.add(() -> rules.remove(key));
+                return entry;
+            }
+            @Override public boolean hasRule(String ruleName) { return MockServerHarness.this.hasRule(ruleName); }
+            @Override public String getValue(String ruleName) { return MockServerHarness.this.getRule(ruleName); }
+        };
+
+        CommandRegistry cmdRegistry = spec -> {
+            String key = spec.name().toLowerCase(Locale.ENGLISH);
+            if (commands.containsKey(key)) {
+                throw new IllegalStateException("Duplicate command: " + spec.name());
+            }
+            commands.put(key, spec);
+            undo.add(() -> commands.remove(key));
+            for (String alias : spec.aliases()) {
+                String aKey = alias.toLowerCase(Locale.ENGLISH);
+                commands.put(aKey, spec);
+                undo.add(() -> commands.remove(aKey));
+            }
+        };
+
+        EventBus eventBus = new EventBus() {
+            @Override
+            public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
+                List<EventListener<?>> list = listeners.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
+                list.add(listener);
+                Subscription sub = () -> list.remove(listener);
+                undo.add(sub::unsubscribe);
+                return sub;
+            }
+        };
+
+        Scheduler scheduler = new Scheduler() {
+            @Override public TaskHandle runAsync(Runnable task) {
+                task.run();
+                return new DummyTaskHandle();
+            }
+            @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
+                task.run();
+                return new DummyTaskHandle();
+            }
+            @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
+                return new DummyTaskHandle();
+            }
+        };
+
+        WorldSaveService saveService = offThreadAction -> offThreadAction.run(worldDir);
+
+        LifecycleService lifecycleService = new LifecycleService() {
+            @Override public boolean isManagedByExternalSupervisor() { return managedByExternal; }
+            @Override public void requestShutdown() { shutdownRequested = true; }
+            @Override public void requestStagedRestore(Path backupArchive, String worldFolderName, boolean createPreRestoreBackup) {
+                if (managedByExternal) {
+                    throw new IllegalStateException("Staged restore is disabled under external supervisor (MCDR)");
+                }
+                lastStagedRestoreArchive = backupArchive;
+                shutdownRequested = true;
+            }
+        };
+
+        CapabilityRegistry capRegistry = new CapabilityRegistry() {
+            @Override public boolean has(String capabilityName) { return capabilityNames.contains(capabilityName); }
+            @Override @SuppressWarnings("unchecked")
+            public <T> Optional<T> get(Class<T> capabilityType) {
+                return Optional.ofNullable((T) capabilityInstances.get(capabilityType));
+            }
+            @Override public Set<String> supportedNames() { return Collections.unmodifiableSet(capabilityNames); }
+        };
+
+        return new ExtensionContext() {
+            @Override public ExtensionMetadata metadata() { return meta; }
+            @Override public Path configDirectory() { return configDir; }
+            @Override public Path dataDirectory() { return extDataDir; }
+            @Override public Logger logger() { return log; }
+            @Override public RuleRegistry rules() { return ruleRegistry; }
+            @Override public CommandRegistry commands() { return cmdRegistry; }
+            @Override public EventBus events() { return eventBus; }
+            @Override public Scheduler scheduler() { return scheduler; }
+            @Override public ServerExecutor server() { return mockExecutor(); }
+            @Override public MessageService messages() { return mockMessages(); }
+            @Override public WorldSaveService worldSave() { return saveService; }
+            @Override public LifecycleService lifecycle() { return lifecycleService; }
+            @Override public CapabilityRegistry capabilities() { return capRegistry; }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object parseValue(Class<?> type, String raw) {
+        if (type == Boolean.class) {
+            if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
+            if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
+            return null;
+        }
+        if (type == Integer.class) {
+            try { return Integer.valueOf(raw); } catch (NumberFormatException e) { return null; }
+        }
+        if (type == Double.class) {
+            try { return Double.valueOf(raw); } catch (NumberFormatException e) { return null; }
+        }
+        if (type == String.class) return raw;
+        if (type.isEnum()) {
+            for (Enum<?> e : ((Class<? extends Enum<?>>) type).getEnumConstants()) {
+                if (e.name().equalsIgnoreCase(raw)) return e;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    private static final class DummyTaskHandle implements Scheduler.TaskHandle {
+        private boolean cancelled;
+        @Override public void cancel() { cancelled = true; }
+        @Override public boolean isCancelled() { return cancelled; }
+    }
+
+    private static final class RuleEntry<T> implements RuleHandle<T> {
+        final RuleDefinition<T> def;
+        volatile T value;
+        final List<RuleChangeListener<T>> listeners = new CopyOnWriteArrayList<>();
+
+        RuleEntry(RuleDefinition<T> def) {
+            this.def = def;
+            this.value = def.defaultValue();
+        }
+
+        @Override public String name() { return def.name(); }
+        @Override public Class<T> type() { return def.type(); }
+        @Override public T get() { return value; }
+        @Override public String getAsString() { return String.valueOf(value); }
+        @Override public T getDefault() { return def.defaultValue(); }
+        @Override public String getDefaultAsString() { return String.valueOf(def.defaultValue()); }
+        @Override public boolean isDefault() { return getAsString().equalsIgnoreCase(getDefaultAsString()); }
+        @Override public Subscription onChange(RuleChangeListener<T> listener) {
+            listeners.add(listener);
+            return () -> listeners.remove(listener);
+        }
+    }
+}
