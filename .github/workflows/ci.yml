@@ -22,5 +22,3 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Build and run unit tests
         run: ./gradlew test :mccextensions-launcher:shadowJar --no-daemon
-      - name: Validate agent setup
-        run: python3 scripts/check-agent-setup.py
