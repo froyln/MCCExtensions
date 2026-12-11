@@ -115,7 +115,7 @@ public final class RuntimeBridge {
 
     public static boolean isRuleSuppressed(String ruleName) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        return rt != null && rt.rules().isBuiltInSuppressed(ruleName);
+        return rt != null && rt.rules().isBuiltInSuppressed(ruleName) && !rt.rules().hasExtensionRule(ruleName);
     }
 
     public static boolean hasExtensionRule(String ruleName) {

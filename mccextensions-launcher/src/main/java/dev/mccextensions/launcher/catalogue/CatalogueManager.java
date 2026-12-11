@@ -109,8 +109,12 @@ public final class CatalogueManager {
         ChildProcessSupervisor.AdapterMatch adapterMatch = sup.selectAdapter(config.resolveServerJar(homeDir));
         String adapterId = adapterMatch == null ? "kisde-carpet-1.12.2" : adapterMatch.adapter.id();
         SemVer adapterVer = SemVer.parse(adapterMatch == null ? "1.0.0" : adapterMatch.adapter.version());
+        Map<String, String> prefixedFeatures = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, String> fe : config.builtInFeatures.entrySet()) {
+            prefixedFeatures.put("builtIn." + fe.getKey(), fe.getValue());
+        }
         AdapterConfig aCfg = new AdapterConfig(config.resolveServerJar(homeDir), config.resolveServerDir(homeDir),
-                config.verifyBytecode, config.syncExtensionRulesToClient, false, config.builtInFeatures);
+                config.verifyBytecode, config.syncExtensionRulesToClient, false, prefixedFeatures);
         Set<String> caps = adapterMatch == null ? Collections.<String>emptySet() : adapterMatch.adapter.supportedCapabilities(aCfg);
 
         CatalogueIndex.Release release = selectCompatibleRelease(entry, requestedVersion, adapterId, adapterVer, caps);

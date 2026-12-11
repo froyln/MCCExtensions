@@ -274,6 +274,70 @@ public class EndToEndAcceptanceIT {
         assertTrue("Orphaned child Minecraft server still bound to port " + portB + " after launcher SIGKILL!", portReleased);
     }
 
+    @Test
+    public void liveCatalogueInstallChatBridgeBackupsAndDelegatedRng() throws Exception {
+        Assume.assumeTrue(Files.isRegularFile(kisdeJar()));
+        String shaBefore = sha256(kisdeJar());
+
+        Path root = tmp.newFolder("catalogue-e2e").toPath();
+        Path home = root.resolve("mccextensions");
+        Path serverDir = root.resolve("server");
+        prepareServerDir(serverDir);
+        writeConfig(home, serverDir, kisdeJar(), "fail-fast", "delegated", true);
+
+        // 1. Run doctor, catalogue refresh, and install chatbridge + backups + rng via launcher CLI
+        assertEquals(0, runCli(home, "doctor"));
+        assertEquals(0, runCli(home, "catalogue", "refresh"));
+        assertEquals(0, runCli(home, "install", "chatbridge", "backups", "rng"));
+
+        assertTrue(Files.isRegularFile(home.resolve("extensions/chatbridge-1.0.0.jar")));
+        assertTrue(Files.isRegularFile(home.resolve("extensions/backups-1.0.0.jar")));
+        assertTrue(Files.isRegularFile(home.resolve("extensions/rng-1.0.0.jar")));
+
+        // 2. Boot real Kisde-Carpet with all three catalogue-installed extensions + delegated /rng
+        ManagedServerRun run = startLauncher(home, false);
+        assertTrue("Boot with catalogue extensions failed:\n" + run.logs(), run.waitForLog("Done (", 45));
+
+        run.sendLine("chatbridge status");
+        assertTrue("ChatBridge status missing:\n" + run.logs(), run.waitForLog("[ChatBridge] enabled=false", 10));
+
+        run.sendLine("backup make e2e-test");
+        assertTrue("Backups make failed:\n" + run.logs(), run.waitForLog("[Backups] Created backup slot:", 15));
+
+        run.sendLine("rng setSeed 777");
+        assertTrue("Delegated RNG setSeed failed:\n" + run.logs(), run.waitForLog("[RNG-Ext] RNG seed set to 777", 10));
+
+        run.sendLine("rng status");
+        assertTrue("Delegated RNG status failed:\n" + run.logs(), run.waitForLog("[RNG-Ext] setSeed=777", 10));
+
+        run.sendLine("stop");
+        assertEquals("Expected clean exit 0:\n" + run.logs(), 0, run.waitForExit(30));
+
+        // 3. Server JAR checksum unchanged
+        assertEquals(shaBefore, sha256(kisdeJar()));
+    }
+
+    private int runCli(Path home, String... args) throws Exception {
+        List<String> cmd = new ArrayList<>();
+        cmd.add(java8Bin());
+        cmd.add("-jar");
+        cmd.add(launcherJar().toAbsolutePath().toString());
+        cmd.add("--home");
+        cmd.add(home.toAbsolutePath().toString());
+        Collections.addAll(cmd, args);
+        Process p = new ProcessBuilder(cmd).directory(home.toFile()).redirectErrorStream(true).start();
+        StringBuilder out = new StringBuilder();
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String l;
+            while ((l = br.readLine()) != null) out.append(l).append('\n');
+        }
+        int code = p.waitFor();
+        if (code != 0) {
+            System.err.println("CLI failed (" + Arrays.toString(args) + "):\n" + out);
+        }
+        return code;
+    }
+
     // ===== Helpers =====
 
     private int prepareServerDir(Path serverDir) throws Exception {
