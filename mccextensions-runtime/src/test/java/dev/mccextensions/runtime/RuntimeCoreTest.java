@@ -402,4 +402,13 @@ public class RuntimeCoreTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    public void preserveRecoveryFiles() throws Exception {
+        Path file = tmp.newFolder().toPath().resolve("carpet.conf");
+        Path recovery = file.resolveSibling("carpet.conf.tmp");
+        java.nio.file.Files.write(recovery, new byte[]{7});
+        new LosslessCarpetConfStore().setEntry(file, "count", "1");
+        assertArrayEquals(new byte[]{7}, java.nio.file.Files.readAllBytes(recovery));
+    }
 }

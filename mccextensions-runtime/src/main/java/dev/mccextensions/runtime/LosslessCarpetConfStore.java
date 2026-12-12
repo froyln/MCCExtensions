@@ -152,12 +152,16 @@ public final class LosslessCarpetConfStore {
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        Path tmp = confFile.resolveSibling(confFile.getFileName().toString() + ".tmp");
-        Files.write(tmp, sb.toString().getBytes(StandardCharsets.UTF_8));
+        Path tmp = Files.createTempFile(confFile.toAbsolutePath().getParent(), ".carpet-", ".tmp");
         try {
-            Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.write(tmp, sb.toString().getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 }

@@ -117,10 +117,14 @@ public class EndToEndAcceptanceIT {
         ManagedServerRun run1 = startLauncher(home, false);
         assertTrue("Run 1 failed to boot:\n" + run1.logs(), run1.waitForLog("Done (", 45));
         assertFalse(Files.exists(serverDir.resolve(".mccextensions-pending-restore.json")));
-        Path blockedWrite = Files.createDirectory(serverDir.resolve("world/carpet.conf.tmp"));
+        Path blockedWrite = serverDir.resolve("world/carpet.conf");
+        Path original = blockedWrite.resolveSibling("original.conf");
+        if (Files.exists(blockedWrite)) Files.move(blockedWrite, original);
+        Files.createDirectory(blockedWrite);
         run1.sendLine("carpet setDefault sampleExtLimit 5");
         assertTrue(run1.waitForLog("Failed updating carpet.conf", 10));
         Files.delete(blockedWrite);
+        if (Files.exists(original)) Files.move(original, blockedWrite);
         run1.sendLine("carpet setDefault sampleExtEnabled true");
         assertTrue(run1.waitForLog("sampleExtEnabled will default to: true", 10));
         run1.sendLine("carpet setDefault sampleExtLimit 25");
