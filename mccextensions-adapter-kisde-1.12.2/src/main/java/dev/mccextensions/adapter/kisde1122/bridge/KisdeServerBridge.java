@@ -195,36 +195,31 @@ public final class KisdeServerBridge implements ServerBridge {
             if (playerList != null) {
                 playerListClass.getMethod("j").invoke(playerList); // saveAllPlayerData
             }
-            for (int i = 0; i < worlds.length; i++) {
-                if (worlds[i] != null) {
+            int captured = 0;
+            try {
+                for (int i = 0; i < worlds.length; i++) {
+                    if (worlds[i] == null) continue;
                     prevDisable[i] = disableField.getBoolean(worlds[i]);
+                    captured = i + 1;
                     disableField.setBoolean(worlds[i], false);
                     saveAllChunks.invoke(worlds[i], Boolean.TRUE, null);
                     flushToDisk.invoke(worlds[i]);
                     disableField.setBoolean(worlds[i], true);
                 }
-            }
 
-            Path worldDir = worldContext().worldDirectory();
-            Future<?> fut = snapshotWorker.submit(() -> {
-                try {
-                    offThreadAction.run(worldDir);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                } finally {
-                    executor().runOnMainThread(() -> {
-                        for (int i = 0; i < worlds.length; i++) {
-                            if (worlds[i] != null) {
-                                try {
-                                    disableField.setBoolean(worlds[i], prevDisable[i]);
-                                } catch (Exception ignored) {
-                                }
-                            }
-                        }
-                    });
+                Path worldDir = worldContext().worldDirectory();
+                CompletableFuture.runAsync(() -> {
+                    try {
+                        offThreadAction.run(worldDir);
+                    } catch (Exception e) {
+                        throw new java.util.concurrent.CompletionException(e);
+                    }
+                }, snapshotWorker).join();
+            } finally {
+                for (int i = 0; i < captured; i++) {
+                    if (worlds[i] != null) disableField.setBoolean(worlds[i], prevDisable[i]);
                 }
-            });
-            fut.get();
+            }
         };
     }
 
