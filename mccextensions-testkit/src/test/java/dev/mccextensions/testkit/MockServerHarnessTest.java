@@ -34,4 +34,19 @@ public class MockServerHarnessTest {
         assertFalse(harness.hasRule("leakedRule"));
         assertFalse(harness.hasCommand("leakedcmd"));
     }
+
+    private ExtensionMetadata metadata(String id) {
+        return ExtensionMetadata.parse("{\"id\":\"" + id + "\",\"name\":\"Example\","
+                + "\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\"}");
+    }
+
+    @Test
+    public void aliasConflictPreservesOriginalCommand() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(c -> c.commands().register(CommandSpec.builder("alpha").executor(x -> {}).build()), metadata("one"));
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(c ->
+                c.commands().register(CommandSpec.builder("beta").aliases("Alpha").executor(x -> {}).build()), metadata("two")));
+        assertTrue(server.hasCommand("alpha"));
+        assertFalse(server.hasCommand("beta"));
+    }
 }

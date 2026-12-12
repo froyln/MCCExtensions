@@ -336,6 +336,11 @@ public final class MockServerHarness {
             if (commands.containsKey(key)) {
                 throw new IllegalStateException("Duplicate command: " + spec.name());
             }
+            for (String alias : spec.aliases()) {
+                if (commands.containsKey(alias.toLowerCase(Locale.ENGLISH))) {
+                    throw new IllegalStateException("Duplicate command alias: " + alias);
+                }
+            }
             commands.put(key, spec);
             undo.add(() -> commands.remove(key));
             for (String alias : spec.aliases()) {
