@@ -4,15 +4,12 @@ import dev.mccextensions.api.ApiVersion;
 import dev.mccextensions.api.ExtensionMetadata;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Enumeration;
 import java.util.List;
-import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
@@ -152,31 +149,7 @@ public final class Main {
 
     public static ExtensionMetadata verifyExtensionJar(Path jar) throws IOException {
         try (JarFile jf = new JarFile(jar.toFile())) {
-            JarEntry metaEntry = jf.getJarEntry("mccextension.json");
-            if (metaEntry == null) {
-                throw new IllegalArgumentException("Missing mccextension.json in " + jar.getFileName());
-            }
-            ExtensionMetadata meta;
-            try (InputStream is = jf.getInputStream(metaEntry)) {
-                meta = ExtensionMetadata.parse(is);
-            }
-            Enumeration<JarEntry> entries = jf.entries();
-            while (entries.hasMoreElements()) {
-                JarEntry e = entries.nextElement();
-                if (e.getName().endsWith(".class") && !"module-info.class".equals(e.getName())) {
-                    byte[] hdr = new byte[8];
-                    try (InputStream is = jf.getInputStream(e)) {
-                        if (is.read(hdr) == 8) {
-                            int major = ((hdr[6] & 0xFF) << 8) | (hdr[7] & 0xFF);
-                            if (major > 52) {
-                                throw new IllegalStateException("Class " + e.getName()
-                                        + " targets bytecode major " + major + " (> 52 / Java 8)");
-                            }
-                        }
-                    }
-                }
-            }
-            return meta;
+            return ExtensionMetadata.inspectJar(jf);
         }
     }
 

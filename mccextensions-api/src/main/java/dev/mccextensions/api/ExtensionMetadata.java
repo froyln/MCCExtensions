@@ -4,6 +4,12 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -16,6 +22,54 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 public final class ExtensionMetadata {
+    private static final List<String> FORBIDDEN_PREFIXES = Arrays.asList(
+            "java/", "javax/", "net/minecraft/", "carpet/", "dev/mccextensions/api/",
+            "dev/mccextensions/runtime/", "dev/mccextensions/agent/", "dev/mccextensions/adapter/"
+    );
+
+    public static ExtensionMetadata inspectJar(JarFile jf) throws IOException {
+        JarEntry descriptor = jf.getJarEntry("mccextension.json");
+        if (descriptor == null) throw new IllegalArgumentException("Missing mccextension.json in " + jf.getName());
+        ExtensionMetadata meta;
+        try (InputStream in = jf.getInputStream(descriptor)) {
+            meta = parse(in);
+        }
+        String expectedEntryPath = meta.entrypoint().replace('.', '/') + ".class";
+        boolean foundEntry = false;
+        Enumeration<JarEntry> entries = jf.entries();
+        while (entries.hasMoreElements()) {
+            JarEntry entry = entries.nextElement();
+            String name = entry.getName();
+            if (!name.endsWith(".class") || "module-info.class".equals(name)) {
+                continue;
+            }
+            if (name.equals(expectedEntryPath)) {
+                foundEntry = true;
+            }
+            for (String forbidden : FORBIDDEN_PREFIXES) {
+                if (name.startsWith(forbidden)) {
+                    throw new IllegalStateException("Extension '" + meta.id()
+                            + "' bundles forbidden package entry: " + name);
+                }
+            }
+            int major;
+            try (DataInputStream in = new DataInputStream(jf.getInputStream(entry))) {
+                if (in.readInt() != 0xCAFEBABE) throw new IOException("Invalid class header: " + name);
+                in.readUnsignedShort();
+                major = in.readUnsignedShort();
+            }
+            if (major > 52) {
+                throw new IllegalStateException("Extension '" + meta.id() + "' class " + name
+                        + " targets classfile major " + major + " (> 52 / Java 8)");
+            }
+        }
+        if (!foundEntry) {
+            throw new IllegalStateException("Extension '" + meta.id()
+                    + "' entrypoint not found in JAR: " + meta.entrypoint());
+        }
+        return meta;
+    }
+
     public static final Pattern ID_PATTERN = Pattern.compile("^[a-z][a-z0-9_-]{1,47}$");
     private static final Gson GSON = new GsonBuilder().create();
 

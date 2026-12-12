@@ -50,6 +50,7 @@ jar {
 }
 
 shadowJar {
+    exclude 'META-INF/versions/**'
     archiveBaseName.set('mccextensions')
     archiveVersion.set('')
     archiveClassifier.set('')

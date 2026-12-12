@@ -63,11 +63,29 @@ public class LauncherTest {
         try (JarOutputStream jos = new JarOutputStream(new FileOutputStream(jar.toFile()))) {
             jos.putNextEntry(new JarEntry("mccextension.json"));
             String meta = "{\"schemaVersion\":1,\"id\":\"demo\",\"name\":\"Demo\",\"version\":\"1.0.0\","
-                    + "\"javaVersion\":8,\"entrypoint\":\"com.example.Demo\",\"apiVersion\":\"^1.0.0\"}";
+                    + "\"javaVersion\":8,\"entrypoint\":\"dev.mccextensions.launcher.LauncherTest\",\"apiVersion\":\"^1.0.0\"}";
             jos.write(meta.getBytes(StandardCharsets.UTF_8));
+            jos.closeEntry();
+            jos.putNextEntry(new JarEntry("dev/mccextensions/launcher/LauncherTest.class"));
+            try (java.io.InputStream in = LauncherTest.class.getResourceAsStream("LauncherTest.class")) {
+                byte[] bytes = new byte[4096];
+                int count;
+                while ((count = in.read(bytes)) != -1) jos.write(bytes, 0, count);
+            }
             jos.closeEntry();
         }
         assertEquals("demo", Main.verifyExtensionJar(jar).id());
         assertEquals(0, Main.execute(new String[]{"verify-jar", jar.toString()}));
+    }
+
+    @Test
+    public void rejectsMissingEntrypoint() throws Exception {
+        Path file = tmp.newFile("empty.jar").toPath();
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(file))) {
+            jar.putNextEntry(new JarEntry("mccextension.json"));
+            jar.write("{\"id\":\"demo\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"version\":\"1.0.0\",\"apiVersion\":\"*\"}"
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        assertThrows(IllegalStateException.class, () -> Main.verifyExtensionJar(file));
     }
 }
