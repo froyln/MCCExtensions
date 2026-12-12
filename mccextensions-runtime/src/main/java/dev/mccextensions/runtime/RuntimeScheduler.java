@@ -22,6 +22,10 @@ public final class RuntimeScheduler implements Scheduler {
 
     private final List<TickTask> tickTasks = new CopyOnWriteArrayList<>();
 
+    private final AtomicBoolean tasksChanged = new AtomicBoolean();
+    private long tick;
+    private long nextDue = Long.MAX_VALUE;
+
     @Override
     public TaskHandle runAsync(Runnable task) {
         ScheduledFuture<?> future = asyncExecutor.schedule(() -> runSafe(task), 0L, TimeUnit.MILLISECONDS);
@@ -39,24 +43,37 @@ public final class RuntimeScheduler implements Scheduler {
         if (periodTicks <= 0) {
             throw new IllegalArgumentException("periodTicks must be > 0");
         }
-        TickTask tt = new TickTask(task, Math.max(0, initialDelayTicks), periodTicks);
+        TickTask tt = new TickTask(task, Math.max(0, initialDelayTicks), periodTicks, tasksChanged);
         tickTasks.add(tt);
+        tasksChanged.set(true);
         return tt;
     }
 
     public void onServerTick() {
+        long now = ++tick;
+        if (now < nextDue && !tasksChanged.get()) return;
+
+        // Clear before taking the snapshot so concurrent changes wake the next tick.
+        tasksChanged.set(false);
+        long nearest = Long.MAX_VALUE;
+        boolean cancelled = false;
         for (TickTask tt : tickTasks) {
             if (tt.isCancelled()) {
-                tickTasks.remove(tt);
+                cancelled = true;
                 continue;
             }
-            if (tt.remainingTicks <= 0) {
-                runSafe(tt.task);
-                tt.remainingTicks = tt.periodTicks - 1;
-            } else {
-                tt.remainingTicks--;
+            if (tt.due <= now) {
+                if (tt.due < 0) {
+                    tt.due = now - tt.due;
+                } else {
+                    runSafe(tt.task);
+                    tt.due = now + tt.periodTicks;
+                }
             }
+            nearest = Math.min(nearest, tt.due);
         }
+        nextDue = nearest;
+        if (cancelled) tickTasks.removeIf(TickTask::isCancelled);
     }
 
     public void shutdown() {
@@ -83,16 +100,19 @@ public final class RuntimeScheduler implements Scheduler {
     private static final class TickTask implements TaskHandle {
         final Runnable task;
         final int periodTicks;
-        int remainingTicks;
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final AtomicBoolean tasksChanged;
+        long due;
+        volatile boolean cancelled;
 
-        TickTask(Runnable task, int initialDelayTicks, int periodTicks) {
+        TickTask(Runnable task, int initialDelayTicks, int periodTicks, AtomicBoolean tasksChanged) {
             this.task = task;
-            this.remainingTicks = initialDelayTicks;
+            // Resolve the delay on the first snapshot that includes this task.
+            this.due = -initialDelayTicks;
+            this.tasksChanged = tasksChanged;
             this.periodTicks = periodTicks;
         }
 
-        @Override public void cancel() { cancelled.set(true); }
-        @Override public boolean isCancelled() { return cancelled.get(); }
+        @Override public void cancel() { cancelled = true; tasksChanged.set(true); }
+        @Override public boolean isCancelled() { return cancelled; }
     }
 }

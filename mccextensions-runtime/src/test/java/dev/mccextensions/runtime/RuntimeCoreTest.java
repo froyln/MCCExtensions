@@ -5,6 +5,7 @@ import dev.mccextensions.api.rule.RuleCategoryTag;
 import dev.mccextensions.api.rule.RuleDefinition;
 import dev.mccextensions.api.rule.RuleHandle;
 import dev.mccextensions.api.rule.ValidationResult;
+import dev.mccextensions.api.service.Scheduler.TaskHandle;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -20,6 +21,32 @@ import static org.junit.Assert.*;
 public class RuntimeCoreTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
+
+    @Test
+    public void repeatingTasksWakeOnTimeAndRespectTickSnapshots() {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            StringBuilder calls = new StringBuilder();
+            scheduler.scheduleRepeatingTicks(() -> calls.append('a'), 3, 2);
+            scheduler.onServerTick();
+            scheduler.onServerTick();
+            TaskHandle b = scheduler.scheduleRepeatingTicks(() -> {
+                calls.append('b');
+                scheduler.scheduleRepeatingTicks(() -> calls.append('c'), 0, 10);
+            }, 0, 1);
+            scheduler.onServerTick();
+            assertEquals("b", calls.toString());
+            b.cancel();
+            scheduler.onServerTick();
+            assertEquals("bac", calls.toString());
+            scheduler.onServerTick();
+            assertEquals("bac", calls.toString());
+            scheduler.onServerTick();
+            assertEquals("baca", calls.toString());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 
     @Test
     public void losslessCarpetConfPreservesRemovedExtensionRules() throws Exception {
