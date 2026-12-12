@@ -49,10 +49,10 @@ public final class AdapterClassFileTransformer implements ClassFileTransformer {
 
             @Override
             public void fail(String hookId, String message) {
-                audit.recordFailure(hookId, message);
-                if (strict && patch.required()) {
+                if (strict || !patch.required()) {
                     throw new IllegalStateException("Patch failure [" + hookId + "]: " + message);
                 }
+                audit.recordFailure(hookId, message);
             }
 
             @Override
@@ -66,17 +66,21 @@ public final class AdapterClassFileTransformer implements ClassFileTransformer {
             if (transformed == null) {
                 return null;
             }
-            audit.recordTransformed(className);
             audit.assertPatchComplete(patch, strict);
             if (verifyBytecode) {
                 verifyClassBytes(className, transformed, loader);
             }
+            audit.recordTransformed(className);
             return transformed;
         } catch (Throwable t) {
+            if (!patch.required()) {
+                System.err.println("[MCCExtensions] Skipping optional patch for " + className + ": " + t);
+                return null;
+            }
             audit.recordFailure(className, "Transform threw: " + t.getMessage());
             System.err.println("[MCCExtensions] FATAL: Failed transforming " + className + ": " + t.getMessage());
             t.printStackTrace(System.err);
-            if (strict && patch.required()) {
+            if (strict) {
                 System.exit(3);
             }
             return null;
