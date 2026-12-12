@@ -104,6 +104,12 @@ public class EndToEndAcceptanceIT {
         Path installedJar = home.resolve("extensions/sample-ext-1.0.0.jar");
         Files.createDirectories(installedJar.getParent());
         Files.copy(sampleExtJar, installedJar);
+        Path provider = compileExtensionJar(tmp.newFolder("provider").toPath(), "fixture/shared/Provider.java",
+                "package fixture.shared; public class Provider implements dev.mccextensions.api.Extension {"
+                        + "public void onInitialize(dev.mccextensions.api.ExtensionContext c) {} }",
+                "{\"id\":\"shared\",\"name\":\"Shared\",\"version\":\"1.0.0\",\"apiVersion\":\"*\","
+                        + "\"entrypoint\":\"fixture.shared.Provider\",\"exports\":[\"fixture.shared\"]}", "provider.jar");
+        Files.copy(provider, installedJar.resolveSibling("provider.jar"));
 
         // Run 1: extension installed — set persistent Carpet rules & run extension command
         ManagedServerRun run1 = startLauncher(home, false);
@@ -442,6 +448,7 @@ public class EndToEndAcceptanceIT {
                 + "  private RuleHandle<Boolean> enabled;\n"
                 + "  private RuleHandle<Integer> limit;\n"
                 + "  public void onInitialize(ExtensionContext ctx) {\n"
+                + "    try { Class.forName(\"fixture.shared.Provider\"); } catch (ClassNotFoundException e) { throw new AssertionError(e); }\n"
                 + "    try { ctx.rules().register(RuleDefinition.integer(\"pushLimit\", 42).desc(\"collision\").build());\n"
                 + "      throw new AssertionError(\"Built-in rule was replaced\"); } catch (IllegalStateException expected) {}\n"
                 + "    enabled = ctx.rules().register(RuleDefinition.bool(\"sampleExtEnabled\", false)\n"
@@ -460,6 +467,7 @@ public class EndToEndAcceptanceIT {
                 + "}\n";
         String meta = "{\"schemaVersion\":1,\"id\":\"sample-ext\",\"name\":\"SampleExt\",\"version\":\"1.0.0\","
                 + "\"javaVersion\":8,\"entrypoint\":\"com.test.sample.SampleExtension\",\"apiVersion\":\"^1.0.0\","
+                + "\"dependencies\":{\"optional\":{\"shared\":\"^1.0.0\"}},"
                 + "\"adapters\":{\"kisde-carpet-1.12.2\":\"^1.0.0\"},\"capabilities\":{\"required\":[\"carpet.rules\",\"commands\"]}}";
         return compileExtensionJar(workDir, "com/test/sample/SampleExtension.java", source, meta, "sample-ext-1.0.0.jar");
     }

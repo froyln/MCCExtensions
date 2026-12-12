@@ -189,7 +189,9 @@ public final class MCCExtensionsRuntime {
             }
 
             Map<String, ExtensionClassLoader> depExports = new LinkedHashMap<>();
-            for (String depId : meta.dependencies().required().keySet()) {
+            Set<String> providers = new LinkedHashSet<>(meta.dependencies().required().keySet());
+            providers.addAll(meta.dependencies().optional().keySet());
+            for (String depId : providers) {
                 ExtensionClassLoader depLoader = loadersById.get(depId);
                 if (depLoader != null) {
                     for (ExtensionDiscovery.DiscoveredExtension candidate : ordered) {
