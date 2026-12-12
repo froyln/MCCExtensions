@@ -186,7 +186,7 @@ public final class ExtensionRuleRegistry {
     public List<String> findNonDefault(boolean carpetLocked) {
         List<String> out = new ArrayList<>();
         for (RegisteredRule<?> r : rules.values()) {
-            if (!r.getAsString().equalsIgnoreCase(getDefault(r.def.name(), carpetLocked))) {
+            if (!r.getAsString().equals(getDefault(r.def.name(), carpetLocked))) {
                 out.add(r.def.name());
             }
         }
@@ -310,7 +310,7 @@ public final class ExtensionRuleRegistry {
         @Override public String getAsString() { return String.valueOf(value); }
         @Override public T getDefault() { return def.defaultValue(); }
         @Override public String getDefaultAsString() { return String.valueOf(def.defaultValue()); }
-        @Override public boolean isDefault() { return getAsString().equalsIgnoreCase(getDefaultAsString()); }
+        @Override public boolean isDefault() { return get().equals(getDefault()); }
         @Override public Subscription onChange(RuleChangeListener<T> listener) {
             listeners.add(listener);
             return () -> listeners.remove(listener);

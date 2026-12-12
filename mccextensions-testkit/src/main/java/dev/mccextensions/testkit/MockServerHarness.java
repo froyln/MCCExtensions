@@ -455,7 +455,7 @@ public final class MockServerHarness {
         @Override public String getAsString() { return String.valueOf(value); }
         @Override public T getDefault() { return def.defaultValue(); }
         @Override public String getDefaultAsString() { return String.valueOf(def.defaultValue()); }
-        @Override public boolean isDefault() { return getAsString().equalsIgnoreCase(getDefaultAsString()); }
+        @Override public boolean isDefault() { return get().equals(getDefault()); }
         @Override public Subscription onChange(RuleChangeListener<T> listener) {
             listeners.add(listener);
             return () -> listeners.remove(listener);

@@ -232,4 +232,13 @@ public class RuntimeCoreTest {
         assertEquals("1", snapshot.get("SAMPLEVALUE"));
         assertEquals(snapshot.get("sampleValue"), snapshot.allValues().get("sampleValue"));
     }
+
+    @Test
+    public void stringRuleValuesAreCaseSensitive() {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        RuleHandle<String> label = rules.register("demo", RuleDefinition.string("label", "ABC").desc("Label").build());
+        assertTrue(rules.set("LABEL", "abc", false));
+        assertFalse(label.isDefault());
+        assertEquals(Collections.singletonList("label"), rules.findNonDefault(false));
+    }
 }
