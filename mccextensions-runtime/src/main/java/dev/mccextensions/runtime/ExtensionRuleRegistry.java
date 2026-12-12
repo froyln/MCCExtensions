@@ -307,9 +307,9 @@ public final class ExtensionRuleRegistry {
         @Override public String name() { return def.name(); }
         @Override public Class<T> type() { return def.type(); }
         @Override public T get() { return value; }
-        @Override public String getAsString() { return String.valueOf(value); }
+        @Override public String getAsString() { return RuleDefinition.formatValue(value); }
         @Override public T getDefault() { return def.defaultValue(); }
-        @Override public String getDefaultAsString() { return String.valueOf(def.defaultValue()); }
+        @Override public String getDefaultAsString() { return RuleDefinition.formatValue(def.defaultValue()); }
         @Override public boolean isDefault() { return get().equals(getDefault()); }
         @Override public Subscription onChange(RuleChangeListener<T> listener) {
             listeners.add(listener);

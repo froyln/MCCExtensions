@@ -79,6 +79,10 @@ public final class RuleDefinition<T> {
                         : ValidationResult.reject("Expected one of: " + COMMAND_PERMISSION_OPTIONS));
     }
 
+    public static String formatValue(Object value) {
+        return value instanceof Enum<?> ? ((Enum<?>) value).name() : String.valueOf(value);
+    }
+
     public String name() { return name; }
     public Class<T> type() { return type; }
     public T defaultValue() { return defaultValue; }

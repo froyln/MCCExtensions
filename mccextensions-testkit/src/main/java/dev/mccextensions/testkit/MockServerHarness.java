@@ -165,7 +165,7 @@ public final class MockServerHarness {
         RuleEntry<?> entry = rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (entry == null) return false;
         savedCarpetConf.remove(entry.def.name());
-        return setRule(ruleName, String.valueOf(entry.def.defaultValue()), false);
+        return setRule(ruleName, RuleDefinition.formatValue(entry.def.defaultValue()), false);
     }
 
     @SuppressWarnings("unchecked")
@@ -197,7 +197,7 @@ public final class MockServerHarness {
 
     public String getRule(String name) {
         RuleEntry<?> e = rules.get(name.toLowerCase(Locale.ENGLISH));
-        return e == null ? "false" : String.valueOf(e.value);
+        return e == null ? "false" : RuleDefinition.formatValue(e.value);
     }
 
     public String actualRuleName(String name) {
@@ -262,7 +262,7 @@ public final class MockServerHarness {
     private RuleSnapshot snapshot() {
         Map<String, String> snap = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (RuleEntry<?> e : rules.values()) {
-            snap.put(e.def.name(), String.valueOf(e.value));
+            snap.put(e.def.name(), RuleDefinition.formatValue(e.value));
         }
         return new RuleSnapshot() {
             @Override public String get(String ruleName) { return snap.getOrDefault(ruleName, "false"); }
@@ -452,9 +452,9 @@ public final class MockServerHarness {
         @Override public String name() { return def.name(); }
         @Override public Class<T> type() { return def.type(); }
         @Override public T get() { return value; }
-        @Override public String getAsString() { return String.valueOf(value); }
+        @Override public String getAsString() { return RuleDefinition.formatValue(value); }
         @Override public T getDefault() { return def.defaultValue(); }
-        @Override public String getDefaultAsString() { return String.valueOf(def.defaultValue()); }
+        @Override public String getDefaultAsString() { return RuleDefinition.formatValue(def.defaultValue()); }
         @Override public boolean isDefault() { return get().equals(getDefault()); }
         @Override public Subscription onChange(RuleChangeListener<T> listener) {
             listeners.add(listener);

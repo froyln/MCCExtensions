@@ -241,4 +241,18 @@ public class RuntimeCoreTest {
         assertFalse(label.isDefault());
         assertEquals(Collections.singletonList("label"), rules.findNonDefault(false));
     }
+
+    private enum Mode {
+        A, B;
+        @Override public String toString() { return "mode-" + name(); }
+    }
+
+    @Test
+    public void enumRulesRoundTripUsingNames() {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        rules.register("demo", RuleDefinition.enumeration("mode", Mode.class, Mode.A).desc("Mode").build());
+        assertTrue(rules.set("mode", "B", false));
+        rules.resetToVanilla(false);
+        assertEquals("A", rules.get("mode"));
+    }
 }
