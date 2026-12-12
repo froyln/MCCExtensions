@@ -431,6 +431,8 @@ public class EndToEndAcceptanceIT {
                 + "  private RuleHandle<Boolean> enabled;\n"
                 + "  private RuleHandle<Integer> limit;\n"
                 + "  public void onInitialize(ExtensionContext ctx) {\n"
+                + "    try { ctx.rules().register(RuleDefinition.integer(\"pushLimit\", 42).desc(\"collision\").build());\n"
+                + "      throw new AssertionError(\"Built-in rule was replaced\"); } catch (IllegalStateException expected) {}\n"
                 + "    enabled = ctx.rules().register(RuleDefinition.bool(\"sampleExtEnabled\", false)\n"
                 + "      .desc(\"Sample boolean rule\").categories(RuleCategoryTag.FEATURE).tags(\"sample\").build());\n"
                 + "    limit = ctx.rules().register(RuleDefinition.integer(\"sampleExtLimit\", 10)\n"

@@ -91,6 +91,7 @@ public final class KisdeServerBridge implements ServerBridge {
             throw new IllegalStateException("Failed resolving Kisde-Carpet 1.12.2 classes", e);
         }
 
+        MCCExtensionsRuntime.get().rules().setBuiltInRuleChecker(KisdeCarpetConfHelper::invokeCarpetHasRule);
         capabilityInstances.put(ChunkPregenCapability.class, createChunkPregenCapability());
         capabilityInstances.put(ChunkMapTelemetryCapability.class, createChunkMapTelemetryCapability());
         if (supportedCapabilities.contains("rng.manipulation")) {

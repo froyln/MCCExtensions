@@ -14,7 +14,7 @@ public final class KisdeCarpetConfHelper {
         return RuntimeBridge.readConfLossless(lockedOut, KisdeCarpetConfHelper::invokeCarpetHasRule);
     }
 
-    private static boolean invokeCarpetHasRule(String name) {
+    static boolean invokeCarpetHasRule(String name) {
         try {
             Method m = hasRuleMethod;
             if (m == null) {
