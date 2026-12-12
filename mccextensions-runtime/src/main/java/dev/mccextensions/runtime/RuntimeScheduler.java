@@ -2,8 +2,8 @@ package dev.mccextensions.runtime;
 
 import dev.mccextensions.api.service.Scheduler;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -20,7 +20,8 @@ public final class RuntimeScheduler implements Scheduler {
         return t;
     });
 
-    private final List<TickTask> tickTasks = new CopyOnWriteArrayList<>();
+    private final List<TickTask> tickTasks = new ArrayList<>();
+    private final List<TickTask> ready = new ArrayList<>();
 
     private final AtomicBoolean tasksChanged = new AtomicBoolean();
     private long tick;
@@ -39,7 +40,7 @@ public final class RuntimeScheduler implements Scheduler {
     }
 
     @Override
-    public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
+    public synchronized TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
         if (periodTicks <= 0) {
             throw new IllegalArgumentException("periodTicks must be > 0");
         }
@@ -50,6 +51,14 @@ public final class RuntimeScheduler implements Scheduler {
     }
 
     public void onServerTick() {
+        collectDueTasks();
+        for (TickTask tt : ready) {
+            if (!tt.isCancelled()) runSafe(tt.task);
+        }
+        ready.clear();
+    }
+
+    private synchronized void collectDueTasks() {
         long now = ++tick;
         if (now < nextDue && !tasksChanged.get()) return;
 
@@ -66,7 +75,7 @@ public final class RuntimeScheduler implements Scheduler {
                 if (tt.due < 0) {
                     tt.due = now - tt.due;
                 } else {
-                    runSafe(tt.task);
+                    ready.add(tt);
                     tt.due = now + tt.periodTicks;
                 }
             }
@@ -76,7 +85,7 @@ public final class RuntimeScheduler implements Scheduler {
         if (cancelled) tickTasks.removeIf(TickTask::isCancelled);
     }
 
-    public void shutdown() {
+    public synchronized void shutdown() {
         tickTasks.clear();
         asyncExecutor.shutdownNow();
     }

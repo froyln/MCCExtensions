@@ -34,6 +34,34 @@ public class RuntimeCoreTest {
     }
 
     @Test
+    public void concurrentRegistrationsDuringDispatchStartOnNextTick() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            StringBuilder calls = new StringBuilder();
+            Thread producer = new Thread(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    scheduler.scheduleRepeatingTicks(() -> calls.append('a'), 0, 2);
+                }
+            });
+            scheduler.scheduleRepeatingTicks(() -> {
+                producer.start();
+                try {
+                    producer.join(5000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                if (!producer.isAlive()) calls.append('b');
+            }, 0, 10);
+            scheduler.onServerTick();
+            assertEquals("b", calls.toString());
+            scheduler.onServerTick();
+            assertEquals(1001, calls.length());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     public void repeatingTasksWakeOnTimeAndRespectTickSnapshots() {
         RuntimeScheduler scheduler = new RuntimeScheduler();
         try {
