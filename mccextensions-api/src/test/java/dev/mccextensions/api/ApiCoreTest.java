@@ -124,4 +124,14 @@ public class ApiCoreTest {
             assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(prefix + fields + "}"));
         }
     }
+
+    @Test
+    public void validatePackageExports() throws Exception {
+        String prefix = "{\"id\":\"demo\",\"name\":\"Demo\",\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",";
+        String json = prefix + "\"apiVersion\":\"*\",\"exports\":[";
+        for (String pkg : new String[]{"null", "\"a..b\"", "\" \"", "\"/bad\""}) {
+            assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(json + pkg + "]}"));
+        }
+        ExtensionMetadata.parse(json + "\"example.api\",\"other.api.\"]}");
+    }
 }

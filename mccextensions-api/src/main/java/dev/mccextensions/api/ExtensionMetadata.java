@@ -126,6 +126,9 @@ public final class ExtensionMetadata {
     private DependenciesSection dependencies = new DependenciesSection();
     private List<String> conflicts = new ArrayList<>();
     private List<String> exclusiveSlots = new ArrayList<>();
+    private static final Pattern PACKAGE_NAME = Pattern.compile(
+            "(?:\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*\\.)*"
+                    + "\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*\\.?");
     private List<String> exports = new ArrayList<>();
 
     public static final class CapabilitiesSection {
@@ -215,6 +218,11 @@ public final class ExtensionMetadata {
         if (exclusiveSlots == null) exclusiveSlots = new ArrayList<>();
         if (authors == null) authors = new ArrayList<>();
         if (exports == null) exports = new ArrayList<>();
+        for (String pkg : exports) {
+            if (pkg == null || !PACKAGE_NAME.matcher(pkg).matches()) {
+                throw new IllegalArgumentException("Invalid package export for " + id + ": " + pkg);
+            }
+        }
     }
 
     public int schemaVersion() { return schemaVersion; }
