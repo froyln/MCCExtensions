@@ -260,12 +260,12 @@ public final class MockServerHarness {
     }
 
     private RuleSnapshot snapshot() {
-        Map<String, String> snap = new LinkedHashMap<>();
+        Map<String, String> snap = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (RuleEntry<?> e : rules.values()) {
             snap.put(e.def.name(), String.valueOf(e.value));
         }
         return new RuleSnapshot() {
-            @Override public String get(String ruleName) { return getRule(ruleName); }
+            @Override public String get(String ruleName) { return snap.getOrDefault(ruleName, "false"); }
             @Override public Map<String, String> allValues() { return Collections.unmodifiableMap(snap); }
         };
     }

@@ -222,4 +222,14 @@ public class RuntimeCoreTest {
                 + "\"dependencies\":{\"required\":" + depsJson + "},\"exclusiveSlots\":" + slotsJson + "}";
         return new ExtensionDiscovery.DiscoveredExtension(null, ExtensionMetadata.parse(json));
     }
+
+    @Test
+    public void snapshotLookupRemainsStable() {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        rules.register("demo", RuleDefinition.integer("sampleValue", 1).desc("Example").build());
+        dev.mccextensions.api.RuleSnapshot snapshot = rules.snapshot();
+        rules.set("sampleValue", "2", false);
+        assertEquals("1", snapshot.get("SAMPLEVALUE"));
+        assertEquals(snapshot.get("sampleValue"), snapshot.allValues().get("sampleValue"));
+    }
 }

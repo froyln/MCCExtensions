@@ -253,13 +253,13 @@ public final class ExtensionRuleRegistry {
     }
 
     public RuleSnapshot snapshot() {
-        Map<String, String> snap = new LinkedHashMap<>();
+        Map<String, String> snap = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (RegisteredRule<?> r : rules.values()) {
             snap.put(r.def.name(), r.getAsString());
         }
         return new RuleSnapshot() {
             @Override public String get(String ruleName) {
-                String v = ExtensionRuleRegistry.this.get(ruleName);
+                String v = snap.get(ruleName);
                 return v == null ? "false" : v;
             }
             @Override public Map<String, String> allValues() {
