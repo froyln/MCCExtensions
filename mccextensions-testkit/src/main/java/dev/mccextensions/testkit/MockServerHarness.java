@@ -424,6 +424,7 @@ public final class MockServerHarness {
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
                 ensureActive.run();
+                if (periodTicks <= 0) throw new IllegalArgumentException("periodTicks must be > 0");
                 return new DummyTaskHandle();
             }
         };

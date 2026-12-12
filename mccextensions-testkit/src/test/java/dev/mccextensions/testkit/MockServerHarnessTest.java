@@ -156,4 +156,16 @@ public class MockServerHarnessTest {
         assertFalse(server.hasRule("ghost"));
         assertFalse(server.hasCommand("ghost"));
     }
+
+    @Test
+    public void rejectInvalidTickPeriods() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(ctx -> {
+            for (int period : new int[]{-1, 0}) {
+                assertThrows(IllegalArgumentException.class, () ->
+                        ctx.scheduler().scheduleRepeatingTicks(() -> {}, 0, period));
+            }
+            assertNotNull(ctx.scheduler().scheduleRepeatingTicks(() -> {}, 0, 1));
+        }, metadata("one"));
+    }
 }
