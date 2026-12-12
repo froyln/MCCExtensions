@@ -60,14 +60,17 @@ public abstract class RunDevServerTask extends DefaultTask {
         Files.createDirectories(serverDir);
 
         // Clean stale extension JARs and copy freshly built extension
-        try (java.util.stream.Stream<Path> s = Files.list(extensionsDir)) {
-            for (Path p : (Iterable<Path>) s::iterator) {
-                if (p.getFileName().toString().endsWith(".jar")) {
-                    Files.deleteIfExists(p);
-                }
+        Path marker = home.resolve(".dev-extension");
+        Path target = extensionsDir.resolve(extJar.getName());
+        Files.copy(extJar.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
+        if (Files.isRegularFile(marker)) {
+            String previous = new String(Files.readAllBytes(marker), StandardCharsets.UTF_8);
+            Path stale = extensionsDir.resolve(previous).normalize();
+            if (extensionsDir.equals(stale.getParent()) && previous.endsWith(".jar") && !target.equals(stale)) {
+                Files.deleteIfExists(stale);
             }
         }
-        Files.copy(extJar.toPath(), extensionsDir.resolve(extJar.getName()), StandardCopyOption.REPLACE_EXISTING);
+        Files.write(marker, extJar.getName().getBytes(StandardCharsets.UTF_8));
 
         Path eula = serverDir.resolve("eula.txt");
         if (!Files.exists(eula)) {
