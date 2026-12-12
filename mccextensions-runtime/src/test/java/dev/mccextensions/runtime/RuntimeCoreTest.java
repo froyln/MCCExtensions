@@ -266,4 +266,19 @@ public class RuntimeCoreTest {
         }
         assertEquals("first value", store.read(file).allEntries().get("label"));
     }
+
+    @Test
+    public void cancelledDelaysLeaveTheQueueImmediately() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            scheduler.scheduleAsync(() -> {}, 60000).cancel();
+            java.lang.reflect.Field field = RuntimeScheduler.class.getDeclaredField("asyncExecutor");
+            field.setAccessible(true);
+            java.util.concurrent.ScheduledThreadPoolExecutor executor =
+                    (java.util.concurrent.ScheduledThreadPoolExecutor) field.get(scheduler);
+            assertTrue(executor.getQueue().isEmpty());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 }

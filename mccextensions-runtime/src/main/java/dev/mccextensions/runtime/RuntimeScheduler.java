@@ -6,8 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,11 +15,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class RuntimeScheduler implements Scheduler {
     private static final AtomicInteger THREAD_COUNTER = new AtomicInteger(1);
 
-    private final ScheduledExecutorService asyncExecutor = Executors.newScheduledThreadPool(4, r -> {
+    private final ScheduledThreadPoolExecutor asyncExecutor = new ScheduledThreadPoolExecutor(4, r -> {
         Thread t = new Thread(r, "MCCExtensions-Async-" + THREAD_COUNTER.getAndIncrement());
         t.setDaemon(true);
         return t;
     });
+
+    public RuntimeScheduler() {
+        asyncExecutor.setRemoveOnCancelPolicy(true);
+    }
 
     private static final Comparator<TickTask> REGISTRATION_ORDER = Comparator.comparingLong(t -> t.order);
     private final TreeMap<Long, List<TickTask>> deadlines = new TreeMap<>();
