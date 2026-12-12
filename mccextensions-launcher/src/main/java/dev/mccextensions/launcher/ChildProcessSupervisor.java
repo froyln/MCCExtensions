@@ -238,7 +238,7 @@ public final class ChildProcessSupervisor {
         if (Files.isDirectory(adaptersDir)) {
             try (java.util.stream.Stream<Path> s = Files.list(adaptersDir)) {
                 s.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".jar"))
-                 .forEach(adapterJars::add);
+                 .sorted().forEach(adapterJars::add);
             }
         }
 
@@ -246,6 +246,7 @@ public final class ChildProcessSupervisor {
         for (Path jar : adapterJars) {
             try (URLClassLoader cl = new URLClassLoader(new URL[]{jar.toUri().toURL()}, getClass().getClassLoader())) {
                 for (ServerAdapter adapter : ServiceLoader.load(ServerAdapter.class, cl)) {
+                    if (adapter.getClass().getClassLoader() != cl) continue;
                     if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
                         continue;
                     }
@@ -258,19 +259,7 @@ public final class ChildProcessSupervisor {
             }
         }
 
-        // Fallback to built-in classpath ServiceLoader (useful in dev/tests)
-        for (ServerAdapter adapter : ServiceLoader.load(ServerAdapter.class, getClass().getClassLoader())) {
-            if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
-                continue;
-            }
-            MatchResult result = adapter.inspectJar(serverJar);
-            if (result.isCompatible()) {
-                Path jar = adaptersDir.resolve("adapter-" + adapter.id() + ".jar");
-                return new AdapterMatch(adapter, jar.toAbsolutePath().normalize(), result);
-            }
-            failures.add(adapter.id() + ": " + result.diagnostics());
-        }
-
+        if (failures.isEmpty()) failures.add("No matching adapter in " + adaptersDir);
         logError("Incompatible server JAR: " + serverJar + "\nAdapter diagnostics:\n  - "
                 + String.join("\n  - ", failures));
         return null;

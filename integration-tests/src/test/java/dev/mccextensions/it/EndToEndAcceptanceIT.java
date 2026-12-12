@@ -95,6 +95,11 @@ public class EndToEndAcceptanceIT {
         prepareServerDir(serverDir);
         writeConfig(home, serverDir, kisdeJar(), "fail-fast", "enabled", true);
 
+        Files.createDirectories(home.resolve("adapters"));
+        try (java.util.jar.JarOutputStream empty = new java.util.jar.JarOutputStream(
+                Files.newOutputStream(home.resolve("adapters/000-unrelated.jar")))) {
+            empty.finish();
+        }
         Path sampleExtJar = buildSampleExtensionJar(tmp.newFolder("build-sample").toPath());
         Path installedJar = home.resolve("extensions/sample-ext-1.0.0.jar");
         Files.createDirectories(installedJar.getParent());
