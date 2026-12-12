@@ -129,4 +129,23 @@ public class LauncherTest {
             assertThrows(java.io.IOException.class, () -> LevelData.validate(file));
         }
     }
+
+    @Test
+    public void consoleInputFollowsRestartAndEof() throws Exception {
+        java.io.PipedInputStream input = new java.io.PipedInputStream();
+        java.io.PipedOutputStream writer = new java.io.PipedOutputStream(input);
+        java.io.ByteArrayOutputStream first = new java.io.ByteArrayOutputStream();
+        java.io.ByteArrayOutputStream second = new java.io.ByteArrayOutputStream();
+        java.util.concurrent.CountDownLatch stopped = new java.util.concurrent.CountDownLatch(1);
+        try (ConsoleInput console = new ConsoleInput(input, true)) {
+            console.attach(first, () -> fail("Stopped old child"));
+            console.detach();
+            writer.write("stop\n".getBytes(StandardCharsets.UTF_8));
+            writer.close();
+            console.attach(second, stopped::countDown);
+            assertTrue(stopped.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(0, first.size());
+            assertEquals("stop\n", second.toString("UTF-8"));
+        }
+    }
 }

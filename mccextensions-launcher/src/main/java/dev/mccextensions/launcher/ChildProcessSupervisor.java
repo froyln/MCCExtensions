@@ -79,14 +79,15 @@ public final class ChildProcessSupervisor {
         }
 
         try (FileChannel home = StagedRestoreExecutor.lock(cacheDir.resolve("server.lock"));
-             FileChannel server = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"))) {
+             FileChannel server = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"));
+             ConsoleInput console = new ConsoleInput(System.in, config.stdinEofStopsServer)) {
             // Apply any previously staged restore before starting (standalone mode only)
             if (!managedByExternal && config.stagedRestoreEnabled && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
                 logLauncher("Applying pending staged backup restore before server start...");
                 StagedRestoreExecutor.applyWhileLocked(homeDir, serverDir);
             }
             while (true) {
-                int exitCode = runSingleAttempt(java8Bin, serverDir, serverJar, extensionsDir, configDir, cacheDir, selected);
+                int exitCode = runSingleAttempt(java8Bin, serverDir, serverJar, extensionsDir, configDir, cacheDir, selected, console);
                 if (!managedByExternal && config.stagedRestoreEnabled
                         && exitCode == LifecycleService.EXIT_CODE_STAGED_RESTORE
                         && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
@@ -101,7 +102,7 @@ public final class ChildProcessSupervisor {
 
     private int runSingleAttempt(String java8Bin, Path serverDir, Path serverJar,
                                  Path extensionsDir, Path configDir, Path cacheDir,
-                                 AdapterMatch selected) throws Exception {
+                                 AdapterMatch selected, ConsoleInput console) throws Exception {
         Path apiJar = homeDir.resolve("runtime/mccextensions-api.jar").toAbsolutePath().normalize();
         Path runtimeJar = homeDir.resolve("runtime/mccextensions-runtime.jar").toAbsolutePath().normalize();
         Path agentJar = homeDir.resolve("runtime/mccextensions-agent.jar").toAbsolutePath().normalize();
@@ -141,9 +142,13 @@ public final class ChildProcessSupervisor {
             // Transparent byte-for-byte stdout/stderr pumps (preserves MCDR vanilla_handler parsing)
             Thread outPump = startPump(child.getInputStream(), System.out, "MCCExtensions-StdoutPump");
             Thread errPump = startPump(child.getErrorStream(), System.err, "MCCExtensions-StderrPump");
-            Thread inPump = startStdinPump(System.in, child.getOutputStream(), gracefulStop);
-
-            int exitCode = child.waitFor();
+            console.attach(child.getOutputStream(), gracefulStop);
+            int exitCode;
+            try {
+                exitCode = child.waitFor();
+            } finally {
+                console.detach();
+            }
             try {
                 Runtime.getRuntime().removeShutdownHook(shutdownHook);
             } catch (IllegalStateException ignored) {
@@ -151,7 +156,6 @@ public final class ChildProcessSupervisor {
             }
             outPump.join(2000L);
             errPump.join(2000L);
-            inPump.interrupt();
             logLauncher("Child JVM exited with code " + exitCode);
             return exitCode;
         } finally {
@@ -204,26 +208,6 @@ public final class ChildProcessSupervisor {
             } catch (IOException ignored) {
             }
         }, name);
-        t.setDaemon(true);
-        t.start();
-        return t;
-    }
-
-    private Thread startStdinPump(InputStream in, OutputStream childStdin, Runnable onEof) {
-        Thread t = new Thread(() -> {
-            byte[] buf = new byte[1024];
-            try {
-                int r;
-                while ((r = in.read(buf)) != -1) {
-                    childStdin.write(buf, 0, r);
-                    childStdin.flush();
-                }
-                if (config.stdinEofStopsServer) {
-                    onEof.run();
-                }
-            } catch (IOException ignored) {
-            }
-        }, "MCCExtensions-StdinPump");
         t.setDaemon(true);
         t.start();
         return t;
