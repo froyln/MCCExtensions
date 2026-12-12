@@ -23,6 +23,12 @@ public final class RuntimeExtractor {
     private RuntimeExtractor() {}
 
     public static void ensureExtracted(Path homeDir) throws IOException {
+        try (java.nio.channels.FileChannel lock = StagedRestoreExecutor.lock(homeDir.resolve("cache/server.lock"))) {
+            extractWhileLocked(homeDir);
+        }
+    }
+
+    static void extractWhileLocked(Path homeDir) throws IOException {
         for (String rel : BUNDLED_RESOURCES) {
             String resPath = "/mccextensions-bundle/" + rel + ".bin";
             try (InputStream is = RuntimeExtractor.class.getResourceAsStream(resPath)) {
@@ -38,7 +44,18 @@ public final class RuntimeExtractor {
                     }
                 }
                 Files.createDirectories(dest.getParent());
-                Files.write(dest, bundledBytes);
+                Path temp = Files.createTempFile(dest.getParent(), ".bundle-", ".tmp");
+                try {
+                    Files.write(temp, bundledBytes);
+                    try {
+                        Files.move(temp, dest, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                        Files.move(temp, dest, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.deleteIfExists(temp);
+                }
             }
         }
     }

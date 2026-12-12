@@ -43,7 +43,13 @@ public final class ChildProcessSupervisor {
     }
 
     public int run() throws Exception {
-        RuntimeExtractor.ensureExtracted(homeDir);
+        try (FileChannel home = StagedRestoreExecutor.lock(homeDir.resolve("cache/server.lock"))) {
+            RuntimeExtractor.extractWhileLocked(homeDir);
+            return runWhileLocked();
+        }
+    }
+
+    private int runWhileLocked() throws Exception {
         Path serverDir = config.resolveServerDir(homeDir);
         Path serverJar = config.resolveServerJar(homeDir);
         Path extensionsDir = config.resolveExtensionsDir(homeDir);
@@ -78,8 +84,7 @@ public final class ChildProcessSupervisor {
             return 3;
         }
 
-        try (FileChannel home = StagedRestoreExecutor.lock(cacheDir.resolve("server.lock"));
-             FileChannel server = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"));
+        try (FileChannel server = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"));
              ConsoleInput console = new ConsoleInput(System.in, config.stdinEofStopsServer)) {
             // Apply any previously staged restore before starting (standalone mode only)
             if (!managedByExternal && config.stagedRestoreEnabled && StagedRestoreExecutor.hasPendingRestore(serverDir)) {

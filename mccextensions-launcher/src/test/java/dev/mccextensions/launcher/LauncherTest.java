@@ -191,4 +191,15 @@ public class LauncherTest {
         Path jar = entryJar(LauncherTest.class);
         assertThrows(IllegalStateException.class, () -> Main.verifyExtensionJar(jar));
     }
+
+    @Test
+    public void lockedHomeBlocksExtraction() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        Path jar = Files.createDirectories(home.resolve("runtime")).resolve("mccextensions-api.jar");
+        Files.write(jar, new byte[]{1});
+        try (java.nio.channels.FileChannel lock = StagedRestoreExecutor.lock(home.resolve("cache/server.lock"))) {
+            assertThrows(java.io.IOException.class, () -> RuntimeExtractor.ensureExtracted(home));
+            assertArrayEquals(new byte[]{1}, Files.readAllBytes(jar));
+        }
+    }
 }
