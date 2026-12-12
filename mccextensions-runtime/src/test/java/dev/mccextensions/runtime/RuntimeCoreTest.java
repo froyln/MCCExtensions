@@ -23,6 +23,17 @@ public class RuntimeCoreTest {
     public TemporaryFolder tmp = new TemporaryFolder();
 
     @Test
+    public void committedRegistrationsStayActiveAfterInitialization() {
+        RegistrationTransaction tx = new RegistrationTransaction("test");
+        StringBuilder undone = new StringBuilder();
+        tx.recordUndo(() -> undone.append("init"));
+        tx.commit();
+        tx.recordUndo(() -> undone.append("later"));
+        tx.rollback();
+        assertEquals("", undone.toString());
+    }
+
+    @Test
     public void repeatingTasksWakeOnTimeAndRespectTickSnapshots() {
         RuntimeScheduler scheduler = new RuntimeScheduler();
         try {

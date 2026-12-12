@@ -9,7 +9,7 @@ import java.util.List;
  */
 public final class RegistrationTransaction {
     private final String extensionId;
-    private final List<Runnable> undoHandles = new ArrayList<>();
+    private List<Runnable> undoHandles = new ArrayList<>();
     private boolean rolledBack = false;
 
     public RegistrationTransaction(String extensionId) {
@@ -24,11 +24,15 @@ public final class RegistrationTransaction {
         if (rolledBack) {
             throw new IllegalStateException("Transaction for '" + extensionId + "' already rolled back");
         }
-        undoHandles.add(undo);
+        if (undoHandles != null) undoHandles.add(undo);
+    }
+
+    synchronized void commit() {
+        undoHandles = null;
     }
 
     public synchronized void rollback() {
-        if (rolledBack) return;
+        if (rolledBack || undoHandles == null) return;
         rolledBack = true;
         for (int i = undoHandles.size() - 1; i >= 0; i--) {
             try {
