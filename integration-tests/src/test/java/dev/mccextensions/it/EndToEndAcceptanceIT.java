@@ -154,6 +154,7 @@ public class EndToEndAcceptanceIT {
         assertTrue("Run 3 failed to boot:\n" + run3.logs(), run3.waitForLog("Done (", 45));
         assertTrue("Did not restore saved rules:\n" + run3.logs(),
                 run3.waitForLog("SAMPLE_RULES_APPLIED enabled=true limit=25", 10));
+        assertTrue(run3.waitForLog("LIMIT_CHANGE=25 config=true", 5));
         run3.sendLine("carpet sampleExtEnabled");
         assertTrue(run3.waitForLog("sampleExtEnabled is set to: true", 10));
         run3.sendLine("carpet pushLimit");
@@ -448,6 +449,7 @@ public class EndToEndAcceptanceIT {
                 + "    limit = ctx.rules().register(RuleDefinition.integer(\"sampleExtLimit\", 10)\n"
                 + "      .desc(\"Sample int rule\").options(5, 10, 25)\n"
                 + "      .validator((c, v) -> v >= 1 ? ValidationResult.accept() : ValidationResult.reject(\"must be >= 1\")).build());\n"
+                + "    limit.onChange((c, old, val) -> System.out.println(\"LIMIT_CHANGE=\" + val + \" config=\" + c.fromConfig()));\n"
                 + "    ctx.commands().register(CommandSpec.builder(\"samplecmd\")\n"
                 + "      .usage(\"/samplecmd ping\").permissionRule(\"sampleExtEnabled\")\n"
                 + "      .executor(c -> c.messages().send(c.sender(), TextComponent.plain(\"SAMPLECMD_PONG limit=\" + limit.get()))).build());\n"

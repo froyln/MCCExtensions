@@ -21,6 +21,8 @@ import java.util.UUID;
 public final class RuntimeBridge {
     private static final ThreadLocal<String> ACTIVE_BROADCAST_ORIGIN = new ThreadLocal<>();
 
+    private static final ThreadLocal<Boolean> APPLYING_CONFIG = new ThreadLocal<>();
+
     private RuntimeBridge() {}
 
     public static void setActiveBroadcastOrigin(String origin) {
@@ -36,9 +38,11 @@ public final class RuntimeBridge {
     public static void onBeforeApplyCarpetConf(Object minecraftServer) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
         if (rt != null) rt.onBeforeApplyCarpetConf(minecraftServer);
+        APPLYING_CONFIG.set(true);
     }
 
     public static void onAfterApplyCarpetConf() {
+        APPLYING_CONFIG.remove();
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
         if (rt != null) rt.onAfterApplyCarpetConf();
     }
@@ -167,7 +171,7 @@ public final class RuntimeBridge {
 
     public static boolean setExtensionRule(String ruleName, String value) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        return rt != null && rt.rules().set(ruleName, value, false);
+        return rt != null && rt.rules().set(ruleName, value, Boolean.TRUE.equals(APPLYING_CONFIG.get()));
     }
 
     public static String[] mergeFindAll(String[] builtInResult, String filter) {
