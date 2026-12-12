@@ -437,7 +437,7 @@ public class EndToEndAcceptanceIT {
                 + "      .validator((c, v) -> v >= 1 ? ValidationResult.accept() : ValidationResult.reject(\"must be >= 1\")).build());\n"
                 + "    ctx.commands().register(CommandSpec.builder(\"samplecmd\")\n"
                 + "      .usage(\"/samplecmd ping\").permissionRule(\"sampleExtEnabled\")\n"
-                + "      .executor(c -> c.sender().sendMessage(\"SAMPLECMD_PONG limit=\" + limit.get())).build());\n"
+                + "      .executor(c -> c.messages().send(c.sender(), TextComponent.plain(\"SAMPLECMD_PONG limit=\" + limit.get()))).build());\n"
                 + "  }\n"
                 + "  public void onRulesApplied(RuleSnapshot snap) {\n"
                 + "    System.out.println(\"SAMPLE_RULES_APPLIED enabled=\" + enabled.get() + \" limit=\" + limit.get());\n"

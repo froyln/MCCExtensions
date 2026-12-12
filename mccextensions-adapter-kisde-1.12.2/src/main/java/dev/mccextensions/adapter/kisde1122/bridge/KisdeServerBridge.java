@@ -496,7 +496,7 @@ public final class KisdeServerBridge implements ServerBridge {
                 return KisdeServerBridge.this.isPermittedByRule(ruleName, sender, name);
             }
             @Override public ServerExecutor server() { return executor(); }
-            @Override public MessageService messages() { return messages(); }
+            @Override public MessageService messages() { return KisdeServerBridge.this.messages(); }
             @Override public List<String> onlinePlayerNames() { return KisdeServerBridge.this.onlinePlayerNames(); }
         };
     }
