@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 public final class SemVer implements Comparable<SemVer> {
     private static final Pattern VERSION_PATTERN = Pattern.compile(
-            "^(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?(?:\\+([0-9A-Za-z.-]+))?$"
+            "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?(?:\\+([0-9A-Za-z.-]+))?$"
     );
 
     private final int major;
@@ -19,11 +19,22 @@ public final class SemVer implements Comparable<SemVer> {
         if (major < 0 || minor < 0 || patch < 0) {
             throw new IllegalArgumentException("Version components must be non-negative");
         }
+        validateIdentifiers(preRelease, true);
+        validateIdentifiers(buildMetadata, false);
         this.major = major;
         this.minor = minor;
         this.patch = patch;
         this.preRelease = preRelease == null || preRelease.isEmpty() ? null : preRelease;
         this.buildMetadata = buildMetadata == null || buildMetadata.isEmpty() ? null : buildMetadata;
+    }
+
+    private static void validateIdentifiers(String value, boolean prerelease) {
+        if (value == null || value.isEmpty()) return;
+        for (String id : value.split("\\.", -1)) {
+            if (!id.matches("[0-9A-Za-z-]+") || (prerelease && id.matches("0[0-9]+"))) {
+                throw new IllegalArgumentException("Invalid SemVer identifier in " + value);
+            }
+        }
     }
 
     public static SemVer parse(String raw) {

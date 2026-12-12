@@ -83,4 +83,12 @@ public class ApiCoreTest {
         assertTrue(SemVer.parse("1.0.0-a").satisfies(">1.0.0-99999999999999999999"));
         assertTrue(SemVer.parse("1.0.0-a.1").satisfies(">1.0.0-a"));
     }
+
+    @Test
+    public void rejectsMalformedVersions() {
+        for (String value : new String[]{"01.0.0", "1.0.0-rc..2", "1.0.0-01", "1.0.0+build."}) {
+            assertThrows(IllegalArgumentException.class, () -> SemVer.parse(value));
+        }
+        assertEquals("1.0.0+01", SemVer.parse("1.0.0+01").toString());
+    }
 }
