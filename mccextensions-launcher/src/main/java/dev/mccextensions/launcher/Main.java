@@ -82,6 +82,11 @@ public final class Main {
             }
             Path configFile = explicitConfig != null ? explicitConfig : homeDir.resolve("config.yml");
 
+            if (!Files.notExists(configFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isRegularFile(configFile)) {
+                System.err.println("Configuration path must be a regular file: " + configFile);
+                return 2;
+            }
             if ("init".equals(cmd)) {
                 Files.createDirectories(homeDir.resolve("extensions"));
                 Files.createDirectories(homeDir.resolve("adapters"));

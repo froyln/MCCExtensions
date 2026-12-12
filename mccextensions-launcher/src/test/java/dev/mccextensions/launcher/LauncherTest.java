@@ -366,4 +366,15 @@ public class LauncherTest {
         Files.createDirectory(server);
         assertEquals(2, Main.execute(args));
     }
+
+    @Test
+    public void configDirectoryIsNotAnAbsentConfig() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        Path config = Files.createDirectory(home.resolve("config.yml"));
+        assertThrows(java.io.IOException.class, () -> LauncherConfig.load(config));
+        for (String command : new String[]{"init", "list", "run"}) {
+            assertEquals(2, Main.execute(new String[]{command, "--home", home.toString()}));
+        }
+        assertTrue(Files.isDirectory(config));
+    }
 }

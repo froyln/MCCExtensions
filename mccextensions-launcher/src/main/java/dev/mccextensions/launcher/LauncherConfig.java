@@ -53,8 +53,11 @@ public final class LauncherConfig {
     @SuppressWarnings("unchecked")
     public static LauncherConfig load(Path configFile) throws IOException {
         LauncherConfig cfg = new LauncherConfig();
-        if (!Files.isRegularFile(configFile)) {
+        if (Files.notExists(configFile, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return cfg;
+        }
+        if (!Files.isRegularFile(configFile)) {
+            throw new IOException("Configuration path must be a regular file: " + configFile);
         }
         org.yaml.snakeyaml.LoaderOptions options = new org.yaml.snakeyaml.LoaderOptions();
         options.setAllowDuplicateKeys(false);
