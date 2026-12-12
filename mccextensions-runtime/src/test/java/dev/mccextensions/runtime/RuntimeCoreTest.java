@@ -424,4 +424,24 @@ public class RuntimeCoreTest {
         store.setEntry(file, "count", "2");
         assertArrayEquals("\uFEFFcount 2".getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
     }
+
+    @Test
+    public void overlappingExportsResolveIndependentlyOfOrder() throws Exception {
+        java.net.URL empty = tmp.newFolder().toURI().toURL();
+        java.net.URL junit = org.junit.Assert.class.getProtectionDomain().getCodeSource().getLocation();
+        try (ExtensionClassLoader broad = new ExtensionClassLoader("broad", empty, null, false, null);
+             ExtensionClassLoader specific = new ExtensionClassLoader("specific", junit, null, false, null)) {
+            Map<String, ExtensionClassLoader> exports = new java.util.LinkedHashMap<>();
+            exports.put("org.", broad);
+            exports.put("org.junit.", specific);
+            try (ExtensionClassLoader consumer = new ExtensionClassLoader("consumer", empty, null, false, exports)) {
+                assertSame(specific, consumer.loadClass("org.junit.Assert").getClassLoader());
+            }
+            exports.put("org.", specific);
+            exports.put("org.junit.", broad);
+            try (ExtensionClassLoader consumer = new ExtensionClassLoader("fallback", empty, null, false, exports)) {
+                assertSame(specific, consumer.loadClass("org.junit.Assert").getClassLoader());
+            }
+        }
+    }
 }

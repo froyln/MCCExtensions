@@ -4,6 +4,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -29,7 +30,7 @@ public final class ExtensionClassLoader extends URLClassLoader {
 
     private final String extensionId;
     private final boolean allowUnsafeServerInternals;
-    private final Map<String, ExtensionClassLoader> dependencyExportLoaders;
+    private final List<Map.Entry<String, ExtensionClassLoader>> dependencyExportLoaders;
 
     public ExtensionClassLoader(String extensionId, URL jarUrl, ClassLoader parent,
                                 boolean allowUnsafeServerInternals,
@@ -38,8 +39,9 @@ public final class ExtensionClassLoader extends URLClassLoader {
         this.extensionId = extensionId;
         this.allowUnsafeServerInternals = allowUnsafeServerInternals;
         this.dependencyExportLoaders = dependencyExportLoaders == null
-                ? Collections.<String, ExtensionClassLoader>emptyMap()
-                : dependencyExportLoaders;
+                ? Collections.emptyList()
+                : new ArrayList<>(dependencyExportLoaders.entrySet());
+        this.dependencyExportLoaders.sort((a, b) -> Integer.compare(b.getKey().length(), a.getKey().length()));
     }
 
     public String extensionId() {
@@ -81,11 +83,13 @@ public final class ExtensionClassLoader extends URLClassLoader {
                 return c;
             } catch (ClassNotFoundException ignored) {
                 // Check exported packages of dependencies
-                for (Map.Entry<String, ExtensionClassLoader> entry : dependencyExportLoaders.entrySet()) {
+                for (Map.Entry<String, ExtensionClassLoader> entry : dependencyExportLoaders) {
                     if (name.startsWith(entry.getKey())) {
-                        Class<?> depClass = entry.getValue().loadClass(name, resolve);
-                        if (resolve) resolveClass(depClass);
-                        return depClass;
+                        try {
+                            return entry.getValue().loadClass(name, resolve);
+                        } catch (ClassNotFoundException missing) {
+                            // A broader export may still provide this class.
+                        }
                     }
                 }
                 return super.loadClass(name, resolve);
