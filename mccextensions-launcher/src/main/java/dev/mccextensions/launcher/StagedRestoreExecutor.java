@@ -6,6 +6,9 @@ import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Type;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.StandardOpenOption;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +34,29 @@ public final class StagedRestoreExecutor {
     }
 
     public static boolean applyPendingRestore(Path homeDir, Path serverDir) throws IOException {
+        if (!hasPendingRestore(serverDir)) return false;
+        try (FileChannel home = lock(homeDir.resolve("cache/server.lock"));
+             FileChannel server = lock(serverDir.resolve(".mccextensions.lock"))) {
+            return applyWhileLocked(homeDir, serverDir);
+        }
+    }
+
+    static FileChannel lock(Path file) throws IOException {
+        Files.createDirectories(file.getParent());
+        FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        try {
+            if (channel.tryLock() != null) return channel;
+        } catch (OverlappingFileLockException ignored) {
+            // Another supervisor in this JVM already owns the lock.
+        } catch (IOException | RuntimeException failure) {
+            channel.close();
+            throw failure;
+        }
+        channel.close();
+        throw new IOException("Server already in use: " + file);
+    }
+
+    static boolean applyWhileLocked(Path homeDir, Path serverDir) throws IOException {
         Path manifestPath = serverDir.resolve(MANIFEST_FILE);
         if (!Files.isRegularFile(manifestPath)) {
             return false;

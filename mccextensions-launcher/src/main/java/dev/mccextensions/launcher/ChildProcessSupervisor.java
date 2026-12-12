@@ -13,6 +13,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.channels.FileChannel;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,28 +78,24 @@ public final class ChildProcessSupervisor {
             return 3;
         }
 
-        // Apply any previously staged restore before starting (standalone mode only)
-        if (!managedByExternal && config.stagedRestoreEnabled && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
-            logLauncher("Applying pending staged backup restore before server start...");
-            StagedRestoreExecutor.applyPendingRestore(homeDir, serverDir);
-        }
-
-        Path lockFile = cacheDir.resolve("server.lock");
-        Files.write(lockFile, ("started=" + Instant.now() + "\n").getBytes(StandardCharsets.UTF_8));
-        try {
+        try (FileChannel home = StagedRestoreExecutor.lock(cacheDir.resolve("server.lock"));
+             FileChannel server = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"))) {
+            // Apply any previously staged restore before starting (standalone mode only)
+            if (!managedByExternal && config.stagedRestoreEnabled && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
+                logLauncher("Applying pending staged backup restore before server start...");
+                StagedRestoreExecutor.applyWhileLocked(homeDir, serverDir);
+            }
             while (true) {
                 int exitCode = runSingleAttempt(java8Bin, serverDir, serverJar, extensionsDir, configDir, cacheDir, selected);
                 if (!managedByExternal && config.stagedRestoreEnabled
                         && exitCode == LifecycleService.EXIT_CODE_STAGED_RESTORE
                         && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
                     logLauncher("Child server exited for staged restore (code 75). Applying backup and restarting...");
-                    StagedRestoreExecutor.applyPendingRestore(homeDir, serverDir);
+                    StagedRestoreExecutor.applyWhileLocked(homeDir, serverDir);
                     continue;
                 }
                 return exitCode;
             }
-        } finally {
-            Files.deleteIfExists(lockFile);
         }
     }
 

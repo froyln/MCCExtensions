@@ -50,6 +50,11 @@ public class LauncherTest {
         String manifest = "{\"backupArchive\":\"" + archive.toAbsolutePath() + "\",\"worldFolderName\":\"world\",\"createPreRestoreBackup\":true}";
         Files.write(serverDir.resolve(StagedRestoreExecutor.MANIFEST_FILE), manifest.getBytes(StandardCharsets.UTF_8));
 
+        try (java.nio.channels.FileChannel held = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"))) {
+            assertThrows(java.io.IOException.class, () -> StagedRestoreExecutor.applyPendingRestore(home, serverDir));
+            assertTrue(StagedRestoreExecutor.hasPendingRestore(serverDir));
+            assertEquals("old-world", new String(Files.readAllBytes(worldDir.resolve("level.dat")), StandardCharsets.UTF_8));
+        }
         assertTrue(StagedRestoreExecutor.applyPendingRestore(home, serverDir));
         assertEquals("restored-world", new String(Files.readAllBytes(worldDir.resolve("level.dat")), StandardCharsets.UTF_8));
         assertFalse(StagedRestoreExecutor.hasPendingRestore(serverDir));
