@@ -35,12 +35,18 @@ public final class ExtensionClassLoader extends URLClassLoader {
     public ExtensionClassLoader(String extensionId, URL jarUrl, ClassLoader parent,
                                 boolean allowUnsafeServerInternals,
                                 Map<String, ExtensionClassLoader> dependencyExportLoaders) {
+        this(extensionId, jarUrl, parent, dependencyExportLoaders == null
+                ? Collections.emptyList() : new ArrayList<>(dependencyExportLoaders.entrySet()),
+                allowUnsafeServerInternals);
+    }
+
+    ExtensionClassLoader(String extensionId, URL jarUrl, ClassLoader parent,
+                         List<Map.Entry<String, ExtensionClassLoader>> exports,
+                         boolean allowUnsafeServerInternals) {
         super(new URL[]{jarUrl}, parent);
         this.extensionId = extensionId;
         this.allowUnsafeServerInternals = allowUnsafeServerInternals;
-        this.dependencyExportLoaders = dependencyExportLoaders == null
-                ? Collections.emptyList()
-                : new ArrayList<>(dependencyExportLoaders.entrySet());
+        this.dependencyExportLoaders = new ArrayList<>(exports);
         this.dependencyExportLoaders.sort((a, b) -> Integer.compare(b.getKey().length(), a.getKey().length()));
     }
 

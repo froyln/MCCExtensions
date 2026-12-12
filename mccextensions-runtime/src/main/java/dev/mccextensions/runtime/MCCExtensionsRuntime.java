@@ -184,7 +184,7 @@ public final class MCCExtensionsRuntime {
                 continue;
             }
 
-            Map<String, ExtensionClassLoader> depExports = new LinkedHashMap<>();
+            List<Map.Entry<String, ExtensionClassLoader>> depExports = new ArrayList<>();
             Set<String> providers = new LinkedHashSet<>(meta.dependencies().required().keySet());
             providers.addAll(meta.dependencies().optional().keySet());
             for (String depId : providers) {
@@ -193,7 +193,8 @@ public final class MCCExtensionsRuntime {
                     for (ExtensionDiscovery.DiscoveredExtension candidate : ordered) {
                         if (candidate.metadata().id().equals(depId)) {
                             for (String pkg : candidate.metadata().exports()) {
-                                depExports.put(pkg.endsWith(".") ? pkg : pkg + ".", depLoader);
+                                String prefix = pkg.endsWith(".") ? pkg : pkg + ".";
+                                depExports.add(new java.util.AbstractMap.SimpleImmutableEntry<>(prefix, depLoader));
                             }
                         }
                     }
@@ -208,8 +209,8 @@ public final class MCCExtensionsRuntime {
                     meta.id(),
                     ext.jarPath().toUri().toURL(),
                     MCCExtensionsRuntime.class.getClassLoader(),
-                    allowUnsafe,
-                    depExports
+                    depExports,
+                    allowUnsafe
             );
 
             RegistrationTransaction tx = new RegistrationTransaction(meta.id());

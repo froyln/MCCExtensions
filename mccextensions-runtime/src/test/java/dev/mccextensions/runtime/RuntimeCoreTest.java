@@ -582,4 +582,19 @@ public class RuntimeCoreTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    public void equalPackageExportsKeepBothProviders() throws Exception {
+        java.net.URL empty = tmp.newFolder().toURI().toURL();
+        java.net.URL junit = org.junit.Assert.class.getProtectionDomain().getCodeSource().getLocation();
+        try (ExtensionClassLoader first = new ExtensionClassLoader("first", empty, null, false, null);
+             ExtensionClassLoader second = new ExtensionClassLoader("second", junit, null, false, null)) {
+            List<Map.Entry<String, ExtensionClassLoader>> exports = Arrays.asList(
+                    new java.util.AbstractMap.SimpleImmutableEntry<>("org.junit.", first),
+                    new java.util.AbstractMap.SimpleImmutableEntry<>("org.junit.", second));
+            try (ExtensionClassLoader consumer = new ExtensionClassLoader("consumer", empty, null, exports, false)) {
+                assertSame(second, consumer.loadClass("org.junit.Assert").getClassLoader());
+            }
+        }
+    }
 }
