@@ -411,4 +411,17 @@ public class RuntimeCoreTest {
         new LosslessCarpetConfStore().setEntry(file, "count", "1");
         assertArrayEquals(new byte[]{7}, java.nio.file.Files.readAllBytes(recovery));
     }
+
+    @Test
+    public void bomDoesNotHideLockOrFirstRule() throws Exception {
+        Path file = tmp.newFile().toPath();
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        java.nio.file.Files.write(file, "\uFEFFlocked\r\ncount 1".getBytes("UTF-8"));
+        assertTrue(store.read(file).isLocked());
+        assertFalse(store.setEntry(file, "count", "2"));
+        assertFalse(store.removeEntry(file, "count"));
+        java.nio.file.Files.write(file, "\uFEFFcount 1".getBytes("UTF-8"));
+        store.setEntry(file, "count", "2");
+        assertArrayEquals("\uFEFFcount 2".getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
+    }
 }

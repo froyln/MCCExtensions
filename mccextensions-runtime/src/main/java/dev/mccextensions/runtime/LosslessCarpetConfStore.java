@@ -24,7 +24,10 @@ public final class LosslessCarpetConfStore {
         private final boolean locked;
         private final List<ConfLine> lines;
 
-        ParsedConf(boolean locked, List<ConfLine> lines) {
+        private final boolean bom;
+
+        ParsedConf(boolean locked, List<ConfLine> lines, boolean bom) {
+            this.bom = bom;
             this.locked = locked;
             this.lines = lines;
         }
@@ -65,9 +68,11 @@ public final class LosslessCarpetConfStore {
 
     public ParsedConf read(Path confFile) throws IOException {
         if (confFile == null || !Files.isRegularFile(confFile)) {
-            return new ParsedConf(false, new ArrayList<ConfLine>());
+            return new ParsedConf(false, new ArrayList<ConfLine>(), false);
         }
         String text = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(confFile))).toString();
+        boolean bom = text.startsWith("\uFEFF");
+        if (bom) text = text.substring(1);
         java.util.regex.Matcher lines = java.util.regex.Pattern.compile("([^\\r\\n]*)(\\r\\n|\\r|\\n|\\z)").matcher(text);
         boolean locked = false;
         List<ConfLine> parsed = new ArrayList<>();
@@ -91,7 +96,7 @@ public final class LosslessCarpetConfStore {
                 parsed.add(new ConfLine(line, ending, null, null));
             }
         }
-        return new ParsedConf(locked, parsed);
+        return new ParsedConf(locked, parsed, bom);
     }
 
     public synchronized boolean setEntry(Path confFile, String actualRuleName, String value) throws IOException {
@@ -104,7 +109,7 @@ public final class LosslessCarpetConfStore {
             throw new IOException("Value cannot round-trip through carpet.conf for " + actualRuleName);
         }
         String targetLower = actualRuleName.toLowerCase(Locale.ENGLISH);
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(existing.bom ? "\uFEFF" : "");
         boolean updated = false;
         for (ConfLine line : existing.lines) {
             if (line.key != null && line.key.toLowerCase(Locale.ENGLISH).equals(targetLower)) {
@@ -134,7 +139,7 @@ public final class LosslessCarpetConfStore {
             return false;
         }
         String targetLower = ruleName.toLowerCase(Locale.ENGLISH);
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(existing.bom ? "\uFEFF" : "");
         boolean removed = false;
         for (ConfLine line : existing.lines) {
             if (line.key != null && line.key.toLowerCase(Locale.ENGLISH).equals(targetLower)) {
