@@ -130,7 +130,19 @@ public final class SemVer implements Comparable<SemVer> {
         if (this.preRelease == null && o.preRelease == null) return 0;
         if (this.preRelease == null) return 1;
         if (o.preRelease == null) return -1;
-        return this.preRelease.compareTo(o.preRelease);
+        String[] left = preRelease.split("\\.");
+        String[] right = o.preRelease.split("\\.");
+        for (int i = 0; i < Math.min(left.length, right.length); i++) {
+            boolean a = left[i].matches("[0-9]+");
+            boolean b = right[i].matches("[0-9]+");
+            if (a != b) return a ? -1 : 1;
+            if (a && left[i].length() != right[i].length()) {
+                return Integer.compare(left[i].length(), right[i].length());
+            }
+            c = left[i].compareTo(right[i]);
+            if (c != 0) return c;
+        }
+        return Integer.compare(left.length, right.length);
     }
 
     @Override

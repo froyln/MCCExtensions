@@ -76,4 +76,11 @@ public class ApiCoreTest {
         assertTrue(rule.validator().validate(null, "2").isValid());
         assertFalse(rule.validator().validate(null, "admin").isValid());
     }
+
+    @Test
+    public void comparesPrereleaseIdentifiers() {
+        assertTrue(SemVer.parse("1.0.0-rc.10").satisfies(">1.0.0-rc.2"));
+        assertTrue(SemVer.parse("1.0.0-a").satisfies(">1.0.0-99999999999999999999"));
+        assertTrue(SemVer.parse("1.0.0-a.1").satisfies(">1.0.0-a"));
+    }
 }
