@@ -75,6 +75,11 @@ public final class Main {
                 System.err.println("Wrong number of arguments for " + cmd);
                 return 2;
             }
+            if ("verify-jar".equals(cmd)) {
+                ExtensionMetadata meta = verifyExtensionJar(Paths.get(positional.get(1)));
+                System.out.println("VALID: " + meta.id() + " v" + meta.version() + " (Java 8, API " + meta.apiVersion() + ")");
+                return 0;
+            }
             Path configFile = explicitConfig != null ? explicitConfig : homeDir.resolve("config.yml");
 
             if ("init".equals(cmd)) {
@@ -121,16 +126,6 @@ public final class Main {
                 case "backup-apply": {
                     boolean applied = StagedRestoreExecutor.applyPendingRestore(homeDir, cfg.resolveServerDir(homeDir));
                     System.out.println(applied ? "Staged backup restore applied cleanly." : "No pending staged backup restore found.");
-                    return 0;
-                }
-                case "verify-jar": {
-                    if (positional.size() < 2) {
-                        System.err.println("Usage: verify-jar <path-to-extension.jar>");
-                        return 2;
-                    }
-                    Path jar = Paths.get(positional.get(1));
-                    ExtensionMetadata meta = verifyExtensionJar(jar);
-                    System.out.println("VALID: " + meta.id() + " v" + meta.version() + " (Java 8, API " + meta.apiVersion() + ")");
                     return 0;
                 }
                 default:

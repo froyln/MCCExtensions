@@ -274,4 +274,11 @@ public class LauncherTest {
         Files.write(file, "schemaVersion: 8".getBytes(StandardCharsets.UTF_8));
         assertEquals(2, Main.execute(new String[]{"list", "--config", file.toString()}));
     }
+
+    @Test
+    public void verifyWithBrokenHomeConfig() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        Files.write(home.resolve("config.yml"), "schemaVersion: 8".getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, Main.execute(new String[]{"--home", home.toString(), "verify-jar", entryJar(Demo.class).toString()}));
+    }
 }
