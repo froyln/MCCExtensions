@@ -382,4 +382,24 @@ public class RuntimeCoreTest {
         assertTrue(delayed.isCancelled());
         assertTrue(recurring.isCancelled());
     }
+
+    @Test
+    public void cancelOnlyAffectedTickTasks() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            int[] calls = {0};
+            TaskHandle recurring = scheduler.scheduleRepeatingTicks(() -> calls[0]++, 0, 1);
+            TaskHandle delayed = scheduler.scheduleRepeatingTicks(() -> fail(), 2, 1);
+            scheduler.scheduleRepeatingTicks(() -> calls[0]++, 2, 1);
+            scheduler.onServerTick();
+            recurring.cancel();
+            delayed.cancel();
+            delayed.cancel();
+            scheduler.onServerTick();
+            scheduler.onServerTick();
+            assertEquals(2, calls[0]);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 }
