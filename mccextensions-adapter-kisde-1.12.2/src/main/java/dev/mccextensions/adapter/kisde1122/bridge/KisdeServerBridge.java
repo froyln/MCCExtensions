@@ -1,6 +1,8 @@
 package dev.mccextensions.adapter.kisde1122.bridge;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.gson.GsonBuilder;
 import dev.mccextensions.adapter.kisde1122.NotchMappings1122;
 import dev.mccextensions.api.ServerContext;
@@ -23,7 +25,6 @@ import dev.mccextensions.runtime.MCCExtensionsRuntime;
 import dev.mccextensions.runtime.RuntimeBridge;
 
 import java.io.File;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -62,7 +64,7 @@ public final class KisdeServerBridge implements ServerBridge {
     private final Class<?> iCommandClass;
     private final Class<?> iCommandSenderClass;
     private final Class<?> iTextComponentClass;
-    private final Class<?> textComponentStringClass;
+    private final Method parseText;
     private final Class<?> playerListClass;
     private final Class<?> worldServerClass;
     private final Class<?> chunkProviderServerClass;
@@ -81,13 +83,14 @@ public final class KisdeServerBridge implements ServerBridge {
             this.iCommandClass = Class.forName(NotchMappings1122.ICOMMAND, false, serverCl);
             this.iCommandSenderClass = Class.forName(NotchMappings1122.ICOMMAND_SENDER, false, serverCl);
             this.iTextComponentClass = Class.forName(NotchMappings1122.ITEXT_COMPONENT, false, serverCl);
-            this.textComponentStringClass = Class.forName(NotchMappings1122.TEXT_COMPONENT_STRING, false, serverCl);
+            this.parseText = Class.forName(NotchMappings1122.ITEXT_COMPONENT + "$a", false, serverCl)
+                    .getMethod("a", String.class);
             this.playerListClass = Class.forName(NotchMappings1122.PLAYER_LIST, false, serverCl);
             this.worldServerClass = Class.forName(NotchMappings1122.WORLD_SERVER, false, serverCl);
             this.chunkProviderServerClass = Class.forName(NotchMappings1122.CHUNK_PROVIDER_SERVER, false, serverCl);
             this.entityPlayerMPClass = Class.forName(NotchMappings1122.ENTITY_PLAYER_MP, false, serverCl);
             this.carpetSettingsClass = Class.forName("carpet.CarpetSettings", false, serverCl);
-        } catch (ClassNotFoundException e) {
+        } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Failed resolving Kisde-Carpet 1.12.2 classes", e);
         }
 
@@ -522,8 +525,34 @@ public final class KisdeServerBridge implements ServerBridge {
     }
 
     private Object toMinecraftText(TextComponent component) throws Exception {
-        Constructor<?> ctor = textComponentStringClass.getConstructor(String.class);
-        return ctor.newInstance(component.toPlainText());
+        return parseText.invoke(null, textJson(component).toString());
+    }
+
+    static JsonObject textJson(TextComponent component) {
+        JsonObject json = new JsonObject();
+        json.addProperty("text", component.text());
+        if (component.color() != null) json.addProperty("color", component.color().name().toLowerCase(Locale.ROOT));
+        if (component.bold()) json.addProperty("bold", true);
+        if (component.italic()) json.addProperty("italic", true);
+        if (component.underlined()) json.addProperty("underlined", true);
+        if (component.hoverText() != null) {
+            JsonObject hover = new JsonObject();
+            hover.addProperty("action", "show_text");
+            hover.addProperty("value", component.hoverText());
+            json.add("hoverEvent", hover);
+        }
+        if (component.clickAction() != null && component.clickValue() != null) {
+            JsonObject click = new JsonObject();
+            click.addProperty("action", component.clickAction().name().toLowerCase(Locale.ROOT));
+            click.addProperty("value", component.clickValue());
+            json.add("clickEvent", click);
+        }
+        if (!component.siblings().isEmpty()) {
+            JsonArray extra = new JsonArray();
+            for (TextComponent child : component.siblings()) extra.add(textJson(child));
+            json.add("extra", extra);
+        }
+        return json;
     }
 
     private Object[] getWorldsArray() throws Exception {
