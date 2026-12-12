@@ -110,23 +110,29 @@ public final class MockServerHarness {
         return Collections.unmodifiableMap(savedCarpetConf);
     }
 
+    private final Map<Extension, List<Runnable>> registrations = new java.util.IdentityHashMap<>();
+
     public boolean loadExtension(Extension extension, ExtensionMetadata metadata) throws Exception {
+        if (registrations.containsKey(extension)) throw new IllegalStateException("Extension already loaded");
         List<Runnable> undoStack = new ArrayList<>();
         Path extDataDir = tempRoot.resolve("data").resolve(metadata.id());
         Files.createDirectories(extDataDir);
 
         Set<String> existingRules = new LinkedHashSet<>(rules.keySet());
         ExtensionContext ctx = createContext(metadata, extDataDir, undoStack);
+        registrations.put(extension, undoStack);
+        boolean loaded = false;
         try {
             extension.onInitialize(ctx);
-        } catch (Throwable t) {
-            for (int i = undoStack.size() - 1; i >= 0; i--) {
-                undoStack.get(i).run();
-            }
-            if (t instanceof Exception) throw (Exception) t;
-            throw new RuntimeException(t);
+            notifyLoaded(extension, existingRules);
+            loaded = true;
+            return true;
+        } finally {
+            if (!loaded) unregister(extension);
         }
+    }
 
+    private void notifyLoaded(Extension extension, Set<String> existingRules) {
         // Apply saved carpet.conf values
         for (Map.Entry<String, String> e : savedCarpetConf.entrySet()) {
             if (!existingRules.contains(e.getKey().toLowerCase(Locale.ENGLISH))) {
@@ -145,11 +151,22 @@ public final class MockServerHarness {
             @Override public Path worldDirectory() { return worldDir; }
             @Override public int dimensionCount() { return 3; }
         });
-        return true;
+    }
+
+    private void unregister(Extension extension) {
+        List<Runnable> undo = registrations.remove(extension);
+        if (undo == null) return;
+        for (int i = undo.size() - 1; i >= 0; i--) undo.get(i).run();
+        undo.clear();
     }
 
     public void shutdownExtension(Extension extension) {
-        extension.onShutdown(() -> "test-shutdown");
+        if (!registrations.containsKey(extension)) return;
+        try {
+            extension.onShutdown(() -> "test-shutdown");
+        } finally {
+            unregister(extension);
+        }
     }
 
     public boolean setRule(String ruleName, String value) {

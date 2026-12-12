@@ -95,4 +95,23 @@ public class MockServerHarnessTest {
         server.fireEvent("event");
         assertEquals(1, calls[0]);
     }
+
+    @Test
+    public void shutdownAllowsReload() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        int[] calls = {0};
+        Extension extension = c -> {
+            c.rules().register(RuleDefinition.bool("flag", false).desc("test").build());
+            c.commands().register(CommandSpec.builder("sample").aliases("alias").executor(x -> {}).build());
+            c.events().subscribe(String.class, e -> calls[0]++);
+        };
+        server.loadExtension(extension, metadata("one"));
+        server.shutdownExtension(extension);
+        assertFalse(server.hasCommand("sample"));
+        assertFalse(server.hasCommand("alias"));
+        assertFalse(server.hasRule("flag"));
+        server.loadExtension(extension, metadata("one"));
+        server.fireEvent("event");
+        assertEquals(1, calls[0]);
+    }
 }
