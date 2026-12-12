@@ -92,10 +92,10 @@ public final class LosslessCarpetConfStore {
         return new ParsedConf(locked, parsed);
     }
 
-    public synchronized void setEntry(Path confFile, String actualRuleName, String value) throws IOException {
+    public synchronized boolean setEntry(Path confFile, String actualRuleName, String value) throws IOException {
         ParsedConf existing = read(confFile);
         if (existing.isLocked()) {
-            return;
+            return false;
         }
         String targetLower = actualRuleName.toLowerCase(Locale.ENGLISH);
         List<String> outLines = new ArrayList<>();
@@ -114,12 +114,13 @@ public final class LosslessCarpetConfStore {
             outLines.add(actualRuleName + " " + value);
         }
         writeAtomic(confFile, outLines);
+        return true;
     }
 
-    public synchronized void removeEntry(Path confFile, String ruleName) throws IOException {
+    public synchronized boolean removeEntry(Path confFile, String ruleName) throws IOException {
         ParsedConf existing = read(confFile);
         if (existing.isLocked()) {
-            return;
+            return false;
         }
         String targetLower = ruleName.toLowerCase(Locale.ENGLISH);
         List<String> outLines = new ArrayList<>();
@@ -130,6 +131,7 @@ public final class LosslessCarpetConfStore {
             outLines.add(line.raw);
         }
         writeAtomic(confFile, outLines);
+        return true;
     }
 
     private static void writeAtomic(Path confFile, List<String> lines) throws IOException {

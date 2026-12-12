@@ -278,24 +278,26 @@ public final class RuntimeBridge {
         }
     }
 
-    public static void writeConfPermarule(String actualRuleName, String value) {
+    public static boolean writeConfPermarule(String actualRuleName, String value) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        if (rt == null || rt.bridge() == null) return;
+        if (rt == null || rt.bridge() == null) return false;
         try {
-            rt.confStore().setEntry(rt.bridge().carpetConfPath(), actualRuleName, value);
+            return rt.confStore().setEntry(rt.bridge().carpetConfPath(), actualRuleName, value);
         } catch (IOException e) {
             System.err.println("[MCCExtensions] Failed updating carpet.conf: " + e);
         }
+        return false;
     }
 
-    public static void removeConfPermarule(String ruleName) {
+    public static boolean removeConfPermarule(String ruleName) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        if (rt == null || rt.bridge() == null) return;
+        if (rt == null || rt.bridge() == null) return false;
         try {
-            rt.confStore().removeEntry(rt.bridge().carpetConfPath(), ruleName);
+            return rt.confStore().removeEntry(rt.bridge().carpetConfPath(), ruleName);
         } catch (IOException e) {
             System.err.println("[MCCExtensions] Failed removing entry from carpet.conf: " + e);
         }
+        return false;
     }
 
     public static String[] findActiveStartupOverrides(boolean locked, String[] allActiveRuleNames) {

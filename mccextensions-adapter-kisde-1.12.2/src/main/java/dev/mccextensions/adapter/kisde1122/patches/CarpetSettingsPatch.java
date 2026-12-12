@@ -452,7 +452,8 @@ public final class CarpetSettingsPatch implements ClassPatch {
         il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CARPET_SETTINGS, "getActualName", "(Ljava/lang/String;)Ljava/lang/String;", false));
         il.add(new VarInsnNode(Opcodes.ALOAD, 1));
         il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, CARPET_SETTINGS, "get", "(Ljava/lang/String;)Ljava/lang/String;", false));
-        il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, RUNTIME_BRIDGE, "writeConfPermarule", "(Ljava/lang/String;Ljava/lang/String;)V", false));
+        il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, RUNTIME_BRIDGE, "writeConfPermarule", "(Ljava/lang/String;Ljava/lang/String;)Z", false));
+        il.add(new JumpInsnNode(Opcodes.IFEQ, fail));
 
         il.add(new InsnNode(Opcodes.ICONST_1));
         il.add(new InsnNode(Opcodes.IRETURN));
@@ -479,7 +480,8 @@ public final class CarpetSettingsPatch implements ClassPatch {
         il.add(new JumpInsnNode(Opcodes.IFEQ, fail));
 
         il.add(new VarInsnNode(Opcodes.ALOAD, 1));
-        il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, RUNTIME_BRIDGE, "removeConfPermarule", "(Ljava/lang/String;)V", false));
+        il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, RUNTIME_BRIDGE, "removeConfPermarule", "(Ljava/lang/String;)Z", false));
+        il.add(new JumpInsnNode(Opcodes.IFEQ, fail));
 
         il.add(new VarInsnNode(Opcodes.ALOAD, 1));
         il.add(new VarInsnNode(Opcodes.ALOAD, 1));

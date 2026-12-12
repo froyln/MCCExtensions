@@ -103,6 +103,10 @@ public class EndToEndAcceptanceIT {
         // Run 1: extension installed — set persistent Carpet rules & run extension command
         ManagedServerRun run1 = startLauncher(home, false);
         assertTrue("Run 1 failed to boot:\n" + run1.logs(), run1.waitForLog("Done (", 45));
+        Path blockedWrite = Files.createDirectory(serverDir.resolve("world/carpet.conf.tmp"));
+        run1.sendLine("carpet setDefault sampleExtLimit 5");
+        assertTrue(run1.waitForLog("Failed updating carpet.conf", 10));
+        Files.delete(blockedWrite);
         run1.sendLine("carpet setDefault sampleExtEnabled true");
         assertTrue(run1.waitForLog("sampleExtEnabled will default to: true", 10));
         run1.sendLine("carpet setDefault sampleExtLimit 25");
@@ -116,6 +120,7 @@ public class EndToEndAcceptanceIT {
         assertEquals(0, run1.waitForExit(30));
 
         Path carpetConf = serverDir.resolve("world/carpet.conf");
+        assertFalse(run1.logs().contains("sampleExtLimit will default to: 5"));
         String confAfterRun1 = new String(Files.readAllBytes(carpetConf), StandardCharsets.UTF_8);
         assertTrue(confAfterRun1.contains("sampleExtEnabled true"));
         assertTrue(confAfterRun1.contains("sampleExtLimit 25"));
