@@ -82,11 +82,11 @@ public abstract class RunDevServerTask extends DefaultTask {
                 : "";
         String configYml = "schemaVersion: 1\n"
                 + "server:\n"
-                + "  directory: \"" + serverDir.toAbsolutePath() + "\"\n"
-                + "  jar: \"" + server.getAbsolutePath() + "\"\n"
+                + "  directory: " + yamlString(serverDir.toAbsolutePath()) + "\n"
+                + "  jar: " + yamlString(server.getAbsolutePath()) + "\n"
                 + "  args: [\"nogui\"]\n"
                 + "jvm:\n"
-                + "  javaExecutable: \"" + getJava8Executable().get() + "\"\n"
+                + "  javaExecutable: " + yamlString(getJava8Executable().get()) + "\n"
                 + "  minMemory: \"512M\"\n"
                 + "  maxMemory: \"1G\"\n"
                 + (extraJvm.isEmpty() ? "  extraArgs: []\n" : "  extraArgs:\n" + extraJvm)
@@ -115,5 +115,9 @@ public abstract class RunDevServerTask extends DefaultTask {
         if (exit != 0) {
             throw new GradleException("Dev server exited with non-zero code: " + exit);
         }
+    }
+
+    static String yamlString(Object value) {
+        return new com.google.gson.Gson().toJson(value.toString());
     }
 }
