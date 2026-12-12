@@ -267,4 +267,11 @@ public class LauncherTest {
         assertEquals(2, Main.execute(new String[]{"list", "--config", home.resolve("missing.yml").toString()}));
         assertEquals(0, Main.execute(new String[]{"list", "--home", home.toString()}));
     }
+
+    @Test
+    public void invalidConfigExitCode() throws Exception {
+        Path file = tmp.newFile().toPath();
+        Files.write(file, "schemaVersion: 8".getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, Main.execute(new String[]{"list", "--config", file.toString()}));
+    }
 }

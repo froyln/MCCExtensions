@@ -95,7 +95,13 @@ public final class Main {
                 System.err.println("Configuration file not found: " + configFile);
                 return 2;
             }
-            LauncherConfig cfg = LauncherConfig.load(configFile);
+            LauncherConfig cfg;
+            try {
+                cfg = LauncherConfig.load(configFile);
+            } catch (IOException | RuntimeException invalid) {
+                System.err.println("Invalid configuration " + configFile + ": " + invalid.getMessage());
+                return 2;
+            }
             if (overrideServerDir != null) cfg.serverDirectory = overrideServerDir.toString();
             if (overrideServerJar != null) cfg.serverJar = overrideServerJar;
             if ("external-supervisor".equalsIgnoreCase(cfg.managedMode)) {
