@@ -28,4 +28,20 @@ public class AgentCoreTest {
             assertTrue(expected.getMessage().contains("CarpetSettings.set"));
         }
     }
+
+    @Test
+    public void attemptedRequiredPatchCannotPassAsLazy() {
+        TransformAudit audit = new TransformAudit();
+        ClassPatch patch = new ClassPatch() {
+            @Override public String targetInternalName() { return "fixture/Lazy"; }
+            @Override public boolean required() { return true; }
+            @Override public List<String> expectedHookIds() { return Collections.singletonList("lazy"); }
+            @Override public byte[] transform(byte[] orig, ClassLoader loader, PatchContext ctx) { return null; }
+        };
+        AdapterClassFileTransformer transformer = new AdapterClassFileTransformer(
+                Collections.singletonList(patch), audit, false, false);
+        audit.assertAllRequiredApplied(true);
+        transformer.transform(null, patch.targetInternalName(), null, null, new byte[0]);
+        assertThrows(IllegalStateException.class, () -> audit.assertAllRequiredApplied(true));
+    }
 }

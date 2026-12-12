@@ -64,6 +64,7 @@ public final class AdapterClassFileTransformer implements ClassFileTransformer {
         try {
             byte[] transformed = patch.transform(classfileBuffer, loader, ctx);
             if (transformed == null) {
+                if (patch.required()) ctx.fail(className, "Required patch returned no class bytes");
                 return null;
             }
             audit.assertPatchComplete(patch, strict);
