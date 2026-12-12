@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.util.zip.ZipFile;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Map;
@@ -52,32 +52,47 @@ public final class StagedRestoreExecutor {
         }
 
         Path worldDir = serverDir.resolve(worldName).normalize();
-        if (!worldDir.startsWith(serverDir.normalize())) {
+        if (worldDir.equals(serverDir.normalize()) || !worldDir.startsWith(serverDir.normalize())) {
             throw new SecurityException("Invalid worldFolderName escaping server directory: " + worldName);
         }
 
-        if (Files.exists(worldDir)) {
-            if (preBackup) {
-                Path preDir = homeDir.resolve("rollback").resolve("pre-restore-" + Instant.now().toEpochMilli());
-                Files.createDirectories(preDir.getParent());
-                Files.move(worldDir, preDir, StandardCopyOption.REPLACE_EXISTING);
-            } else {
-                deleteRecursive(worldDir);
+        Files.createDirectories(worldDir.getParent());
+        Path staged = Files.createTempDirectory(worldDir.getParent(), ".restore-");
+        try {
+            extractZipSafe(archive, staged);
+            if (!Files.isRegularFile(staged.resolve("level.dat")) || Files.size(staged.resolve("level.dat")) == 0) {
+                throw new IOException("Backup lacks a nonempty level.dat");
             }
+            Path previous = null;
+            if (Files.exists(worldDir)) {
+                Path parent = preBackup ? homeDir.resolve("rollback") : worldDir.getParent();
+                Files.createDirectories(parent);
+                previous = parent.resolve("pre-restore-" + Instant.now().toEpochMilli());
+                Files.move(worldDir, previous);
+            }
+            try {
+                Files.move(staged, worldDir);
+            } catch (IOException failure) {
+                if (previous != null) Files.move(previous, worldDir);
+                throw failure;
+            }
+            if (!preBackup && previous != null) deleteRecursive(previous);
+        } finally {
+            deleteRecursive(staged);
         }
-
-        Files.createDirectories(worldDir);
-        extractZipSafe(archive, worldDir);
         Files.deleteIfExists(manifestPath);
         return true;
     }
 
     private static void extractZipSafe(Path zipFile, Path targetDir) throws IOException {
         Path normalizedTarget = targetDir.toAbsolutePath().normalize();
-        try (InputStream fis = Files.newInputStream(zipFile);
+        try (ZipFile archive = new ZipFile(zipFile.toFile());
+             InputStream fis = Files.newInputStream(zipFile);
              ZipInputStream zis = new ZipInputStream(fis)) {
+            int count = 0;
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
+                count++;
                 Path out = normalizedTarget.resolve(entry.getName()).normalize();
                 if (!out.startsWith(normalizedTarget)) {
                     throw new SecurityException("Zip entry escapes target directory: " + entry.getName());
@@ -86,10 +101,11 @@ public final class StagedRestoreExecutor {
                     Files.createDirectories(out);
                 } else {
                     Files.createDirectories(out.getParent());
-                    Files.copy(zis, out, StandardCopyOption.REPLACE_EXISTING);
+                    Files.copy(zis, out);
                 }
                 zis.closeEntry();
             }
+            if (count != archive.size()) throw new IOException("Incomplete ZIP archive");
         }
     }
 
