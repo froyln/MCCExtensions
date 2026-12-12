@@ -125,6 +125,7 @@ public class EndToEndAcceptanceIT {
         Path adapter = home.resolve("adapters/other-server.jar");
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(adapter))) {
             writeEntry(jar, "META-INF/services/" + ServerAdapter.class.getName(), FixtureAdapter.class.getName() + "\n");
+            writeClass(jar, FixtureIdentity.class);
             writeClass(jar, FixtureAdapter.class);
             writeClass(jar, FixturePatch.class);
         }
@@ -154,8 +155,12 @@ public class EndToEndAcceptanceIT {
         jar.closeEntry();
     }
 
+    public static final class FixtureIdentity {
+        public static String id() { return "fixture"; }
+    }
+
     public static final class FixtureAdapter implements ServerAdapter {
-        @Override public String id() { return "fixture"; }
+        @Override public String id() { return FixtureIdentity.id(); }
         @Override public String version() { return "1.0.0"; }
         @Override public String supportedApiVersionRange() { return "^1.0.0"; }
         @Override public Set<String> supportedCapabilities(AdapterConfig config) { return Collections.emptySet(); }
@@ -167,7 +172,7 @@ public class EndToEndAcceptanceIT {
                 boolean compatible = manifest != null && FixturePatch.target().replace('/', '.').equals(
                         manifest.getMainAttributes().getValue("Main-Class"));
                 return new MatchResult(compatible ? MatchResult.Status.MATCHED_STRUCTURAL : MatchResult.Status.INCOMPATIBLE,
-                        id(), version(), "fixture-server", "fixture", Collections.emptyList());
+                        "fixture", version(), "fixture-server", "fixture", Collections.emptyList());
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }

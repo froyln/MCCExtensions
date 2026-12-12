@@ -122,7 +122,7 @@ public final class ChildProcessSupervisor {
         try (ControlSocketServer control = new ControlSocketServer()) {
             control.startAccepting();
             writeBootstrapFile(bootstrapFile, serverDir, serverJar, apiJar, runtimeJar, selected.adapterJar,
-                    selected.adapter.id(), extensionsDir, configDir, control.port(), control.token());
+                    selected.adapterId, extensionsDir, configDir, control.port(), control.token());
 
             List<String> cmd = new ArrayList<>();
             cmd.add(java8Bin);
@@ -317,12 +317,14 @@ public final class ChildProcessSupervisor {
     }
 
     public static final class AdapterMatch {
-        public final ServerAdapter adapter;
+        public final String adapterId;
+        public final String adapterVersion;
         public final Path adapterJar;
         public final MatchResult match;
 
         public AdapterMatch(ServerAdapter adapter, Path adapterJar, MatchResult match) {
-            this.adapter = adapter;
+            this.adapterId = adapter.id();
+            this.adapterVersion = adapter.version();
             this.adapterJar = adapterJar;
             this.match = match;
         }

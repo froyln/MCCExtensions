@@ -191,7 +191,7 @@ public final class Main {
         ChildProcessSupervisor sup = new ChildProcessSupervisor(homeDir, cfg, false, allowUnsupportedJava);
         ChildProcessSupervisor.AdapterMatch match = sup.selectAdapter(cfg.resolveServerJar(homeDir));
         if (match != null) {
-            System.out.println("Adapter:    OK (" + match.adapter.id() + " v" + match.adapter.version()
+            System.out.println("Adapter:    OK (" + match.adapterId + " v" + match.adapterVersion
                     + " -> " + match.match.status() + " [" + match.match.serverBuildLabel() + "])");
         } else {
             System.out.println("Adapter:    FAIL (incompatible server JAR)");
