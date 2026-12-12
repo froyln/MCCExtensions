@@ -83,4 +83,16 @@ public class MockServerHarnessTest {
         assertTrue(server.completeCommand(null, "sample").isEmpty());
         assertTrue(server.completeCommand(null, "admin").isEmpty());
     }
+
+    @Test
+    public void continueAfterListenerFailure() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        int[] calls = {0};
+        server.loadExtension(c -> {
+            c.events().subscribe(String.class, event -> { throw new IllegalStateException("test"); });
+            c.events().subscribe(String.class, event -> calls[0]++);
+        }, metadata("one"));
+        server.fireEvent("event");
+        assertEquals(1, calls[0]);
+    }
 }

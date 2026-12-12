@@ -249,7 +249,12 @@ public final class MockServerHarness {
         List<EventListener<?>> list = listeners.get(event.getClass());
         if (list == null) return;
         for (EventListener<?> listener : new ArrayList<>(list)) {
-            ((EventListener<T>) listener).onEvent(event);
+            try {
+                ((EventListener<T>) listener).onEvent(event);
+            } catch (Throwable failure) {
+                Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING,
+                        "Listener failed for " + event.getClass().getName(), failure);
+            }
         }
     }
 
