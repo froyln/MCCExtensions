@@ -228,7 +228,7 @@ public final class ExtensionRuleRegistry {
     public void resetToBugFixes(boolean carpetLocked) {
         resetToVanilla(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
-            if (r.def.bugFixDefault() != null) {
+            if (r.def.bugFixDefault() != null && !(carpetLocked && r.def.name().startsWith("command"))) {
                 set(r.def.name(), r.def.bugFixDefault(), false);
             }
         }
@@ -237,7 +237,7 @@ public final class ExtensionRuleRegistry {
     public void resetToCreative(boolean carpetLocked) {
         resetToBugFixes(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
-            if (r.def.creativeDefault() != null) {
+            if (r.def.creativeDefault() != null && !(carpetLocked && r.def.name().startsWith("command"))) {
                 set(r.def.name(), r.def.creativeDefault(), false);
             }
         }
@@ -246,7 +246,7 @@ public final class ExtensionRuleRegistry {
     public void resetToSurvival(boolean carpetLocked) {
         resetToBugFixes(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
-            if (r.def.survivalDefault() != null) {
+            if (r.def.survivalDefault() != null && !(carpetLocked && r.def.name().startsWith("command"))) {
                 set(r.def.name(), r.def.survivalDefault(), false);
             }
         }

@@ -320,4 +320,19 @@ public class RuntimeCoreTest {
         assertFalse(context.rules().hasRule("lateRule"));
         runtime.onServerStopping("test");
     }
+
+    @Test
+    public void lockedCommandsIgnorePresets() throws Exception {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        registry.register("demo", RuleDefinition.commandPermission("commandSample", "ops").desc("test")
+                .bugFixDefault("true").creativeDefault("true").survivalDefault("true").build());
+        registry.resetToBugFixes(true);
+        assertEquals("false", registry.get("commandSample"));
+        registry.resetToCreative(true);
+        assertEquals("false", registry.get("commandSample"));
+        registry.resetToSurvival(true);
+        assertEquals("false", registry.get("commandSample"));
+        registry.resetToCreative(false);
+        assertEquals("true", registry.get("commandSample"));
+    }
 }
