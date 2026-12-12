@@ -597,4 +597,18 @@ public class RuntimeCoreTest {
             }
         }
     }
+
+    @Test
+    public void clientFailureDoesNotUndoCommittedValue() {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        registry.register("demo", RuleDefinition.integer("count", 1).desc("Count").build());
+        int[] sent = {0};
+        registry.setClientNotifier((name, value) -> {
+            sent[0]++;
+            throw new IllegalStateException("offline");
+        });
+        assertTrue(registry.set("count", "2", false));
+        assertEquals(1, sent[0]);
+        assertEquals("2", registry.get("count"));
+    }
 }

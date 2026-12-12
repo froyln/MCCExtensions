@@ -188,7 +188,11 @@ public final class ExtensionRuleRegistry {
             }
         }
         if (!fromConfig && globalClientSync && r.def.syncToCarpetClient()) {
-            clientNotifier.accept(r.def.name(), r.getAsString());
+            try {
+                clientNotifier.accept(r.def.name(), r.getAsString());
+            } catch (RuntimeException failure) {
+                System.err.println("[MCCExtensions] Client sync failed for rule '" + r.def.name() + "': " + failure);
+            }
         }
         return true;
     }
