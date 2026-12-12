@@ -128,6 +128,8 @@ public class EndToEndAcceptanceIT {
         // Invalid value rejected by typed validator (< 1)
         run1.sendLine("carpet sampleExtLimit 0");
         assertTrue(run1.waitForLog("Usage:", 10));
+        run1.sendLine("snapshotprobe");
+        assertTrue("Snapshot processing blocked the server or failed", run1.waitForLog("SNAPSHOT_READY", 20));
         run1.sendLine("samplecmd ping");
         assertTrue("Extension command failed:\n" + run1.logs(), run1.waitForLog("SAMPLECMD_PONG limit=25", 10));
         run1.sendLine("stop");
@@ -462,6 +464,13 @@ public class EndToEndAcceptanceIT {
                 + "      .desc(\"Sample int rule\").options(5, 10, 25)\n"
                 + "      .validator((c, v) -> v >= 1 ? ValidationResult.accept() : ValidationResult.reject(\"must be >= 1\")).build());\n"
                 + "    limit.onChange((c, old, val) -> System.out.println(\"LIMIT_CHANGE=\" + val + \" config=\" + c.fromConfig()));\n"
+                + "    ctx.commands().register(CommandSpec.builder(\"snapshotprobe\").executor(c -> {\n"
+                + "      ctx.worldSave().withConsistentSnapshotAsync(copy -> {\n"
+                + "        if (!java.nio.file.Files.isRegularFile(copy.resolve(\"level.dat\"))) throw new AssertionError();\n"
+                + "        ctx.server().runOnMainThread(() -> {}).get(10, java.util.concurrent.TimeUnit.SECONDS);\n"
+                + "      }).whenComplete((v, error) -> { if (error == null) System.out.println(\"SNAPSHOT_READY\");\n"
+                + "        else error.printStackTrace(); });\n"
+                + "    }).build());\n"
                 + "    ctx.commands().register(CommandSpec.builder(\"samplecmd\")\n"
                 + "      .usage(\"/samplecmd ping\").permissionRule(\"sampleExtEnabled\")\n"
                 + "      .executor(c -> c.messages().send(c.sender(), TextComponent.plain(\"SAMPLECMD_PONG limit=\" + limit.get()))).build());\n"
