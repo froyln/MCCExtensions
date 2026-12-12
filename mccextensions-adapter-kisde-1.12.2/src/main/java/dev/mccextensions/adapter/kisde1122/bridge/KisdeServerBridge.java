@@ -379,14 +379,18 @@ public final class KisdeServerBridge implements ServerBridge {
 
             Object proxy = KisdeCommandProxyFactory.createProxy(delegate, serverCl);
             Class<?> handlerBase = Class.forName(NotchMappings1122.COMMAND_HANDLER, false, serverCl);
+            Field mapField = handlerBase.getDeclaredField("b");
+            mapField.setAccessible(true);
+            Map<String, Object> commands = (Map<String, Object>) mapField.get(cmdHandler);
+            if (commands.containsKey(spec.name()) || !Collections.disjoint(commands.keySet(), spec.aliases())) {
+                throw new IllegalStateException("Command name or alias already registered: " + spec.name());
+            }
             Method reg = handlerBase.getMethod("a", iCommandClass);
             reg.invoke(cmdHandler, proxy);
 
             return () -> {
                 try {
-                    Field mapField = handlerBase.getDeclaredField("b"); // commandMap
                     Field setField = handlerBase.getDeclaredField("c"); // commandSet
-                    mapField.setAccessible(true);
                     setField.setAccessible(true);
                     Map<String, Object> cmdMap = (Map<String, Object>) mapField.get(cmdHandler);
                     Set<Object> cmdSet = (Set<Object>) setField.get(cmdHandler);

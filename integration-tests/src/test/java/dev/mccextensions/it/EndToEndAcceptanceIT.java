@@ -203,6 +203,7 @@ public class EndToEndAcceptanceIT {
 
         ManagedServerRun run2 = startLauncher(home2, false);
         assertTrue("Server should boot under isolate-optional:\n" + run2.logs(), run2.waitForLog("Done (", 45));
+        assertTrue(run2.waitForLog("COMMAND_COLLISION_REJECTED", 5));
         run2.sendLine("carpet leakedRule");
         assertTrue("Leaked rule was not rolled back:\n" + run2.logs(), run2.waitForLog("Unknown setting: leakedRule", 10));
         run2.sendLine("leakedcmd");
@@ -458,6 +459,8 @@ public class EndToEndAcceptanceIT {
                 + "  public void onInitialize(ExtensionContext ctx) {\n"
                 + "    ctx.rules().register(RuleDefinition.bool(\"leakedRule\", false).desc(\"Should rollback\").build());\n"
                 + "    ctx.commands().register(CommandSpec.builder(\"leakedcmd\").executor(c -> {}).build());\n"
+                + "    try { ctx.commands().register(CommandSpec.builder(\"list\").executor(c -> {}).build()); }\n"
+                + "    catch (RuntimeException expected) { System.out.println(\"COMMAND_COLLISION_REJECTED\"); }\n"
                 + "    throw new IllegalStateException(\"Intentional mid-init failure\");\n"
                 + "  }\n"
                 + "}\n";
