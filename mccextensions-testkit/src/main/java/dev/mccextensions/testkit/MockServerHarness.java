@@ -329,8 +329,10 @@ public final class MockServerHarness {
         return new ServerExecutor() {
             @Override public boolean isMainThread() { return true; }
             @Override public Future<?> runOnMainThread(Runnable task) {
-                task.run();
-                return CompletableFuture.completedFuture(null);
+                return callOnMainThread(() -> {
+                    task.run();
+                    return null;
+                });
             }
             @Override public <V> Future<V> callOnMainThread(Callable<V> task) {
                 try {

@@ -168,4 +168,14 @@ public class MockServerHarnessTest {
             assertNotNull(ctx.scheduler().scheduleRepeatingTicks(() -> {}, 0, 1));
         }, metadata("one"));
     }
+
+    @Test
+    public void failedRunnableReturnsFuture() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(ctx -> {
+            RuntimeException failure = new IllegalStateException("task");
+            java.util.concurrent.Future<?> future = ctx.server().runOnMainThread(() -> { throw failure; });
+            assertSame(failure, assertThrows(java.util.concurrent.ExecutionException.class, future::get).getCause());
+        }, metadata("one"));
+    }
 }
