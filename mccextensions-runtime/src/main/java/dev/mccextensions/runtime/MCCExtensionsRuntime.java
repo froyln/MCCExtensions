@@ -407,6 +407,24 @@ public final class MCCExtensionsRuntime {
             }
         };
 
+        LifecycleService scopedLifecycle = new LifecycleService() {
+            @Override public boolean isManagedByExternalSupervisor() {
+                return bridge.lifecycle().isManagedByExternalSupervisor();
+            }
+            @Override public void requestShutdown() {
+                synchronized (tx) {
+                    tx.ensureActive();
+                    bridge.lifecycle().requestShutdown();
+                }
+            }
+            @Override public void requestStagedRestore(Path archive, String world, boolean backup) {
+                synchronized (tx) {
+                    tx.ensureActive();
+                    bridge.lifecycle().requestStagedRestore(archive, world, backup);
+                }
+            }
+        };
+
         return new ExtensionContext() {
             @Override public ExtensionMetadata metadata() { return meta; }
             @Override public Path configDirectory() { return configDir; }
@@ -419,7 +437,7 @@ public final class MCCExtensionsRuntime {
             @Override public ServerExecutor server() { return bridge.executor(); }
             @Override public MessageService messages() { return bridge.messages(); }
             @Override public WorldSaveService worldSave() { return bridge.worldSave(); }
-            @Override public LifecycleService lifecycle() { return bridge.lifecycle(); }
+            @Override public LifecycleService lifecycle() { return scopedLifecycle; }
             @Override public CapabilityRegistry capabilities() { return bridge.capabilities(); }
         };
     }

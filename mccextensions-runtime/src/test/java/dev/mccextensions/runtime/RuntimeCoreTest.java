@@ -309,7 +309,10 @@ public class RuntimeCoreTest {
                 Collections.emptyList(), Collections.emptyList()).metadata();
         dev.mccextensions.api.ExtensionContext context = (dev.mccextensions.api.ExtensionContext)
                 create.invoke(runtime, meta, tx);
+        dev.mccextensions.api.service.LifecycleService lifecycle = context.lifecycle();
         tx.rollback();
+        assertThrows(IllegalStateException.class, lifecycle::requestShutdown);
+        assertThrows(IllegalStateException.class, () -> lifecycle.requestStagedRestore(root, "world", true));
         StringBuilder calls = new StringBuilder();
         assertThrows(IllegalStateException.class, () ->
                 context.scheduler().scheduleRepeatingTicks(() -> calls.append("late"), 0, 1));
