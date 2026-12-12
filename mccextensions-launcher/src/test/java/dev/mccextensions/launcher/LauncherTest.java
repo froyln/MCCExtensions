@@ -158,4 +158,13 @@ public class LauncherTest {
         assertTrue(error.getMessage().contains("createPreRestoreBackup"));
         assertTrue(Files.exists(manifest));
     }
+
+    @Test
+    public void retainInvalidManifest() throws Exception {
+        Path dir = tmp.newFolder().toPath();
+        Path manifest = dir.resolve(StagedRestoreExecutor.MANIFEST_FILE);
+        Files.write(manifest, "{}".getBytes(StandardCharsets.UTF_8));
+        assertThrows(java.io.IOException.class, () -> StagedRestoreExecutor.applyWhileLocked(dir, dir));
+        assertTrue(Files.exists(manifest));
+    }
 }

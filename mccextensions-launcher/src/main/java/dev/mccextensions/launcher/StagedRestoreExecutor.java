@@ -64,9 +64,9 @@ public final class StagedRestoreExecutor {
         Type t = new TypeToken<Map<String, Object>>() {}.getType();
         Map<String, Object> manifest = new Gson().fromJson(
                 new String(Files.readAllBytes(manifestPath), StandardCharsets.UTF_8), t);
-        if (manifest == null || manifest.get("backupArchive") == null) {
-            Files.deleteIfExists(manifestPath);
-            return false;
+        if (manifest == null || !(manifest.get("backupArchive") instanceof String)
+                || ((String) manifest.get("backupArchive")).trim().isEmpty()) {
+            throw new IOException("Missing or invalid backupArchive in " + manifestPath);
         }
 
         Path archive = Paths.get(String.valueOf(manifest.get("backupArchive")));
