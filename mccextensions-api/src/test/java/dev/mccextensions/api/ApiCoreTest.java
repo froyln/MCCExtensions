@@ -178,4 +178,12 @@ public class ApiCoreTest {
         RuleDefinition.commandPermission("demo", "ops").desc("test").survivalDefault("0").build();
         RuleDefinition.string("demo", "test").desc("test").creativeDefault("other").build();
     }
+
+    @Test
+    public void requireNamedEntrypointPackage() {
+        String json = "{\"id\":\"demo\",\"name\":\"Demo\",\"version\":\"1.0.0\","
+                + "\"apiVersion\":\"*\",\"entrypoint\":\"RootExt\"}";
+        assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(json));
+        assertEquals("demo.RootExt", ExtensionMetadata.parse(json.replace("RootExt", "demo.RootExt")).entrypoint());
+    }
 }

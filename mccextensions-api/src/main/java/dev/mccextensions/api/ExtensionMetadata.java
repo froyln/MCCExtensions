@@ -201,6 +201,9 @@ public final class ExtensionMetadata {
         if (entrypoint == null || entrypoint.trim().isEmpty()) {
             throw new IllegalArgumentException("Extension '" + id + "' missing entrypoint");
         }
+        if (entrypoint.indexOf('.') <= 0 || entrypoint.endsWith(".") || !PACKAGE_NAME.matcher(entrypoint).matches()) {
+            throw new IllegalArgumentException("Extension '" + id + "' requires a fully qualified entrypoint");
+        }
         if (apiVersion == null || apiVersion.trim().isEmpty()) {
             throw new IllegalArgumentException("Extension '" + id + "' missing apiVersion");
         }
