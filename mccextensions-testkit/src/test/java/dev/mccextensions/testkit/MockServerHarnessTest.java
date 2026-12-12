@@ -114,4 +114,23 @@ public class MockServerHarnessTest {
         server.fireEvent("event");
         assertEquals(1, calls[0]);
     }
+
+    @Test
+    public void ruleCallbackFailureSemantics() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        int[] calls = {0};
+        server.loadExtension(c -> {
+            c.rules().register(RuleDefinition.bool("validate", true).desc("test")
+                    .validator((ctx, value) -> { throw new IllegalStateException("validator"); }).build());
+            dev.mccextensions.api.rule.RuleHandle<Boolean> rule =
+                    c.rules().register(RuleDefinition.bool("observe", true).desc("test").build());
+            rule.onChange((ctx, old, value) -> { throw new IllegalStateException("observer"); });
+            rule.onChange((ctx, old, value) -> calls[0]++);
+        }, metadata("one"));
+        assertFalse(server.setRule("validate", "false"));
+        assertEquals("true", server.getRule("validate"));
+        assertTrue(server.setRule("observe", "false"));
+        assertEquals("false", server.getRule("observe"));
+        assertEquals(1, calls[0]);
+    }
 }

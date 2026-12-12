@@ -201,13 +201,24 @@ public final class MockServerHarness {
             @Override public boolean fromConfig() { return fromConfig; }
         };
         if (entry.def.validator() != null) {
-            ValidationResult res = entry.def.validator().validate(changeCtx, parsed);
-            if (res == null || !res.isValid()) return false;
+            try {
+                ValidationResult res = entry.def.validator().validate(changeCtx, parsed);
+                if (res == null || !res.isValid()) return false;
+            } catch (Throwable failure) {
+                Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING,
+                        "Validator failed for " + ruleName, failure);
+                return false;
+            }
         }
         Object old = entry.value;
         entry.value = parsed;
         for (RuleChangeListener<Object> l : entry.listeners) {
-            l.onChanged(changeCtx, old, parsed);
+            try {
+                l.onChanged(changeCtx, old, parsed);
+            } catch (Throwable failure) {
+                Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING,
+                        "Rule listener failed for " + ruleName, failure);
+            }
         }
         return true;
     }
