@@ -144,7 +144,7 @@ public final class ChildProcessSupervisor {
             Thread shutdownHook = new Thread(gracefulStop, "MCCExtensions-LauncherShutdown");
             Runtime.getRuntime().addShutdownHook(shutdownHook);
 
-            // Transparent byte-for-byte stdout/stderr pumps (preserves MCDR vanilla_handler parsing)
+            // Always drain both pipes so a muted child cannot block on a full buffer.
             Thread outPump = startPump(child.getInputStream(), System.out, "MCCExtensions-StdoutPump");
             Thread errPump = startPump(child.getErrorStream(), System.err, "MCCExtensions-StderrPump");
             console.attach(child.getOutputStream(), gracefulStop);
@@ -207,8 +207,10 @@ public final class ChildProcessSupervisor {
             try {
                 int r;
                 while ((r = in.read(buf)) != -1) {
-                    out.write(buf, 0, r);
-                    out.flush();
+                    if (config.passthroughLogs) {
+                        out.write(buf, 0, r);
+                        out.flush();
+                    }
                 }
             } catch (IOException ignored) {
             }

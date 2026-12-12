@@ -38,7 +38,7 @@ lifecycle:
   gracefulShutdownTimeoutSeconds: 30  # Wait time after sending stop\n before SIGTERM
   forceKillGraceSeconds: 10           # Wait time after SIGTERM before SIGKILL
   stdinEofStopsServer: true           # Close of parent stdin triggers graceful server stop
-  passthroughLogs: true               # Keep stdout untouched for MCDReforged parsers
+  passthroughLogs: true               # Forward child stdout and stderr. Set false to discard both.
   stagedRestoreEnabled: true          # Apply pending backup restore on exit code 75 (standalone only)
 ```
 

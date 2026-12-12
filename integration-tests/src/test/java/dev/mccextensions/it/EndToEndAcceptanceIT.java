@@ -134,6 +134,13 @@ public class EndToEndAcceptanceIT {
         ManagedServerRun run = startLauncher(home, false);
         assertEquals(0, run.waitForExit(20));
         assertTrue(run.logs(), run.logs().contains("Fixture adapter initialized"));
+
+        Path config = home.resolve("config.yml");
+        String yaml = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
+        Files.write(config, yaml.replace("passthroughLogs: true", "passthroughLogs: false").getBytes(StandardCharsets.UTF_8));
+        ManagedServerRun muted = startLauncher(home, false);
+        assertEquals(0, muted.waitForExit(20));
+        assertFalse(muted.logs(), muted.logs().contains("Fixture adapter initialized"));
     }
 
     private static void writeEntry(JarOutputStream jar, String name, String contents) throws Exception {
