@@ -60,4 +60,14 @@ public class MockServerHarnessTest {
         server.loadExtension(c -> {}, metadata("two"));
         assertEquals("9", server.getRule("counter"));
     }
+
+    @Test
+    public void removeMixedCaseDefault() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.putSavedCarpetConf("Count", "8");
+        server.loadExtension(c -> c.rules().register(RuleDefinition.integer("count", 1).desc("test").build()), metadata("one"));
+        assertTrue(server.removeRuleDefault("count"));
+        assertTrue(server.savedCarpetConf().isEmpty());
+        assertEquals("1", server.getRule("count"));
+    }
 }

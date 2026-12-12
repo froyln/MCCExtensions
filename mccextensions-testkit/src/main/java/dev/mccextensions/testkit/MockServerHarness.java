@@ -56,7 +56,7 @@ public final class MockServerHarness {
     private final Map<String, RuleEntry<?>> rules = new LinkedHashMap<>();
     private final Map<String, CommandSpec> commands = new LinkedHashMap<>();
     private final Map<Class<?>, List<EventListener<?>>> listeners = new LinkedHashMap<>();
-    private final Map<String, String> savedCarpetConf = new LinkedHashMap<>();
+    private final Map<String, String> savedCarpetConf = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private final List<String> broadcasts = new ArrayList<>();
     private final List<String> consoleCommands = new ArrayList<>();
     private final Map<Class<?>, Object> capabilityInstances = new LinkedHashMap<>();
@@ -167,8 +167,9 @@ public final class MockServerHarness {
     public boolean removeRuleDefault(String ruleName) {
         RuleEntry<?> entry = rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (entry == null) return false;
+        if (!setRule(ruleName, RuleDefinition.formatValue(entry.def.defaultValue()), false)) return false;
         savedCarpetConf.remove(entry.def.name());
-        return setRule(ruleName, RuleDefinition.formatValue(entry.def.defaultValue()), false);
+        return true;
     }
 
     @SuppressWarnings("unchecked")
