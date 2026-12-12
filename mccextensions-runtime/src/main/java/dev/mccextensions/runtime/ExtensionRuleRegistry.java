@@ -56,14 +56,13 @@ public final class ExtensionRuleRegistry {
 
     public <T> RuleHandle<T> register(String ownerExtensionId, RuleDefinition<T> definition) {
         String key = definition.name().toLowerCase(Locale.ENGLISH);
-        if (rules.containsKey(key)) {
-            throw new IllegalStateException("Duplicate extension rule '" + definition.name() + "'");
-        }
         if (builtInRuleChecker.test(key) && !isBuiltInSuppressed(key)) {
             throw new IllegalStateException("Extension rule '" + definition.name() + "' collides with built-in Carpet rule");
         }
         RegisteredRule<T> entry = new RegisteredRule<>(ownerExtensionId, definition);
-        rules.put(key, entry);
+        if (rules.putIfAbsent(key, entry) != null) {
+            throw new IllegalStateException("Duplicate extension rule '" + definition.name() + "'");
+        }
         return entry;
     }
 

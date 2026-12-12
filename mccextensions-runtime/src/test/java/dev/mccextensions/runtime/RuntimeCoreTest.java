@@ -551,4 +551,35 @@ public class RuntimeCoreTest {
         assertThrows(IllegalStateException.class, context.lifecycle()::requestShutdown);
         assertFalse(context.rules().hasRule("lateRule"));
     }
+
+    @Test
+    public void onlyOneConcurrentRuleOwnerWins() throws Exception {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        java.util.concurrent.CyclicBarrier gate = new java.util.concurrent.CyclicBarrier(2);
+        registry.setBuiltInRuleChecker(name -> {
+            try {
+                gate.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            return false;
+        });
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.function.Function<String, Boolean> register = name -> {
+                try {
+                    registry.register(name, RuleDefinition.bool(name, true).desc("Test").build());
+                    return true;
+                } catch (IllegalStateException duplicate) {
+                    return false;
+                }
+            };
+            java.util.concurrent.Future<Boolean> first = pool.submit(() -> register.apply("count"));
+            java.util.concurrent.Future<Boolean> second = pool.submit(() -> register.apply("Count"));
+            assertNotEquals(first.get(), second.get());
+            assertTrue(registry.hasExtensionRule("count"));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
