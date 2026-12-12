@@ -17,6 +17,7 @@ public final class RuleDefinition<T> {
     private final Class<T> type;
     private final T defaultValue;
     private final String description;
+    private final boolean commandPermission;
     private final List<String> extraInfo;
     private final List<RuleCategoryTag> categories;
     private final List<String> customTags;
@@ -32,6 +33,7 @@ public final class RuleDefinition<T> {
         this.type = b.type;
         this.defaultValue = b.defaultValue;
         this.description = b.description;
+        this.commandPermission = b.commandPermission;
         this.extraInfo = Collections.unmodifiableList(new ArrayList<>(b.extraInfo));
         this.categories = Collections.unmodifiableList(new ArrayList<>(b.categories));
         this.customTags = Collections.unmodifiableList(new ArrayList<>(b.customTags));
@@ -71,7 +73,9 @@ public final class RuleDefinition<T> {
         if (!COMMAND_PERMISSION_OPTIONS.contains(defaultLevel)) {
             throw new IllegalArgumentException("Invalid command permission default: " + defaultLevel);
         }
-        return string(name, defaultLevel)
+        Builder<String> builder = string(name, defaultLevel);
+        builder.commandPermission = true;
+        return builder
                 .categories(RuleCategoryTag.COMMANDS)
                 .options(COMMAND_PERMISSION_OPTIONS.toArray(new String[0]))
                 .validator((ctx, val) -> COMMAND_PERMISSION_OPTIONS.contains(val)
@@ -79,9 +83,45 @@ public final class RuleDefinition<T> {
                         : ValidationResult.reject("Expected one of: " + COMMAND_PERMISSION_OPTIONS));
     }
 
+    @SuppressWarnings("unchecked")
+    public static Object parseValue(Class<?> type, String raw) {
+        if (raw == null) return null;
+        if (type == Boolean.class) {
+            if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
+            if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
+            return null;
+        }
+        if (type == Integer.class) {
+            try { return Integer.valueOf(raw); } catch (NumberFormatException e) { return null; }
+        }
+        if (type == Double.class) {
+            try { return Double.valueOf(raw); } catch (NumberFormatException e) { return null; }
+        }
+        if (type == String.class) return raw;
+        if (type.isEnum()) {
+            Enum<?> fallback = null;
+            for (Enum<?> e : ((Class<? extends Enum<?>>) type).getEnumConstants()) {
+                if (e.name().equals(raw)) return e;
+                if (fallback == null && e.name().equalsIgnoreCase(raw)) fallback = e;
+            }
+            return fallback;
+        }
+        return null;
+    }
+
+    public static boolean canPersistValue(String value) {
+        return value != null && !value.isEmpty() && value.equals(value.trim())
+                && value.indexOf('\n') < 0 && value.indexOf('\r') < 0;
+    }
+
+    public static String formatValue(Object value) {
+        return value instanceof Enum<?> ? ((Enum<?>) value).name() : String.valueOf(value);
+    }
+
     public String name() { return name; }
     public Class<T> type() { return type; }
     public T defaultValue() { return defaultValue; }
+    public boolean isCommandPermission() { return commandPermission; }
     public String description() { return description; }
     public List<String> extraInfo() { return extraInfo; }
     public List<RuleCategoryTag> categories() { return categories; }
@@ -103,13 +143,14 @@ public final class RuleDefinition<T> {
         private final Set<String> customTags = new LinkedHashSet<>();
         private final List<String> options = new ArrayList<>();
         private RuleValidator<T> validator;
+        private boolean commandPermission;
         private String bugFixDefault;
         private String creativeDefault;
         private String survivalDefault;
         private boolean syncToCarpetClient = true;
 
         private Builder(String name, Class<T> type, T defaultValue) {
-            if (name == null || name.trim().isEmpty() || name.contains(" ")) {
+            if (name == null || name.trim().isEmpty() || name.startsWith("#") || name.chars().anyMatch(Character::isWhitespace)) {
                 throw new IllegalArgumentException("Invalid rule name: '" + name + "'");
             }
             if (type == null || defaultValue == null) {
@@ -138,6 +179,9 @@ public final class RuleDefinition<T> {
 
         public Builder<T> categories(RuleCategoryTag... tags) {
             if (tags != null) {
+                for (RuleCategoryTag tag : tags) {
+                    if (tag == null) throw new IllegalArgumentException("Null category for rule " + name);
+                }
                 this.categories.addAll(Arrays.asList(tags));
             }
             return this;
@@ -245,6 +289,12 @@ public final class RuleDefinition<T> {
                 if (!containsDefault) {
                     throw new IllegalArgumentException(
                             "Default value '" + defaultValue + "' for rule '" + name + "' must be included in options (required by Carpet Client)");
+                }
+            }
+            for (String preset : new String[]{bugFixDefault, creativeDefault, survivalDefault}) {
+                if (preset != null && (parseValue(type, preset) == null
+                        || (commandPermission && !COMMAND_PERMISSION_OPTIONS.contains(preset)))) {
+                    throw new IllegalArgumentException("Invalid preset '" + preset + "' for rule " + name);
                 }
             }
             return new RuleDefinition<>(this);

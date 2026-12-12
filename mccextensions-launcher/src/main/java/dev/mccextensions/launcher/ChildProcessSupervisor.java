@@ -13,6 +13,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.channels.FileChannel;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +43,13 @@ public final class ChildProcessSupervisor {
     }
 
     public int run() throws Exception {
-        RuntimeExtractor.ensureExtracted(homeDir);
+        try (FileChannel home = StagedRestoreExecutor.lock(homeDir.resolve("cache/server.lock"))) {
+            RuntimeExtractor.extractWhileLocked(homeDir);
+            return runWhileLocked();
+        }
+    }
+
+    private int runWhileLocked() throws Exception {
         Path serverDir = config.resolveServerDir(homeDir);
         Path serverJar = config.resolveServerJar(homeDir);
         Path extensionsDir = config.resolveExtensionsDir(homeDir);
@@ -77,34 +84,30 @@ public final class ChildProcessSupervisor {
             return 3;
         }
 
-        // Apply any previously staged restore before starting (standalone mode only)
-        if (!managedByExternal && config.stagedRestoreEnabled && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
-            logLauncher("Applying pending staged backup restore before server start...");
-            StagedRestoreExecutor.applyPendingRestore(homeDir, serverDir);
-        }
-
-        Path lockFile = cacheDir.resolve("server.lock");
-        Files.write(lockFile, ("started=" + Instant.now() + "\n").getBytes(StandardCharsets.UTF_8));
-        try {
+        try (FileChannel server = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"));
+             ConsoleInput console = new ConsoleInput(System.in, config.stdinEofStopsServer)) {
+            // Apply any previously staged restore before starting (standalone mode only)
+            if (!managedByExternal && config.stagedRestoreEnabled && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
+                logLauncher("Applying pending staged backup restore before server start...");
+                StagedRestoreExecutor.applyWhileLocked(homeDir, serverDir);
+            }
             while (true) {
-                int exitCode = runSingleAttempt(java8Bin, serverDir, serverJar, extensionsDir, configDir, cacheDir, selected);
+                int exitCode = runSingleAttempt(java8Bin, serverDir, serverJar, extensionsDir, configDir, cacheDir, selected, console);
                 if (!managedByExternal && config.stagedRestoreEnabled
                         && exitCode == LifecycleService.EXIT_CODE_STAGED_RESTORE
                         && StagedRestoreExecutor.hasPendingRestore(serverDir)) {
                     logLauncher("Child server exited for staged restore (code 75). Applying backup and restarting...");
-                    StagedRestoreExecutor.applyPendingRestore(homeDir, serverDir);
+                    StagedRestoreExecutor.applyWhileLocked(homeDir, serverDir);
                     continue;
                 }
                 return exitCode;
             }
-        } finally {
-            Files.deleteIfExists(lockFile);
         }
     }
 
     private int runSingleAttempt(String java8Bin, Path serverDir, Path serverJar,
                                  Path extensionsDir, Path configDir, Path cacheDir,
-                                 AdapterMatch selected) throws Exception {
+                                 AdapterMatch selected, ConsoleInput console) throws Exception {
         Path apiJar = homeDir.resolve("runtime/mccextensions-api.jar").toAbsolutePath().normalize();
         Path runtimeJar = homeDir.resolve("runtime/mccextensions-runtime.jar").toAbsolutePath().normalize();
         Path agentJar = homeDir.resolve("runtime/mccextensions-agent.jar").toAbsolutePath().normalize();
@@ -144,9 +147,13 @@ public final class ChildProcessSupervisor {
             // Transparent byte-for-byte stdout/stderr pumps (preserves MCDR vanilla_handler parsing)
             Thread outPump = startPump(child.getInputStream(), System.out, "MCCExtensions-StdoutPump");
             Thread errPump = startPump(child.getErrorStream(), System.err, "MCCExtensions-StderrPump");
-            Thread inPump = startStdinPump(System.in, child.getOutputStream(), gracefulStop);
-
-            int exitCode = child.waitFor();
+            console.attach(child.getOutputStream(), gracefulStop);
+            int exitCode;
+            try {
+                exitCode = child.waitFor();
+            } finally {
+                console.detach();
+            }
             try {
                 Runtime.getRuntime().removeShutdownHook(shutdownHook);
             } catch (IllegalStateException ignored) {
@@ -154,7 +161,6 @@ public final class ChildProcessSupervisor {
             }
             outPump.join(2000L);
             errPump.join(2000L);
-            inPump.interrupt();
             logLauncher("Child JVM exited with code " + exitCode);
             return exitCode;
         } finally {
@@ -212,33 +218,13 @@ public final class ChildProcessSupervisor {
         return t;
     }
 
-    private Thread startStdinPump(InputStream in, OutputStream childStdin, Runnable onEof) {
-        Thread t = new Thread(() -> {
-            byte[] buf = new byte[1024];
-            try {
-                int r;
-                while ((r = in.read(buf)) != -1) {
-                    childStdin.write(buf, 0, r);
-                    childStdin.flush();
-                }
-                if (config.stdinEofStopsServer) {
-                    onEof.run();
-                }
-            } catch (IOException ignored) {
-            }
-        }, "MCCExtensions-StdinPump");
-        t.setDaemon(true);
-        t.start();
-        return t;
-    }
-
     public AdapterMatch selectAdapter(Path serverJar) throws IOException {
         Path adaptersDir = homeDir.resolve("adapters");
         List<Path> adapterJars = new ArrayList<>();
         if (Files.isDirectory(adaptersDir)) {
             try (java.util.stream.Stream<Path> s = Files.list(adaptersDir)) {
                 s.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".jar"))
-                 .forEach(adapterJars::add);
+                 .sorted().forEach(adapterJars::add);
             }
         }
 
@@ -246,7 +232,14 @@ public final class ChildProcessSupervisor {
         for (Path jar : adapterJars) {
             try (URLClassLoader cl = new URLClassLoader(new URL[]{jar.toUri().toURL()}, getClass().getClassLoader())) {
                 for (ServerAdapter adapter : ServiceLoader.load(ServerAdapter.class, cl)) {
+                    if (adapter.getClass().getClassLoader() != cl) continue;
                     if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
+                        continue;
+                    }
+                    try {
+                        adapter.checkApiCompatibility();
+                    } catch (IllegalArgumentException | IllegalStateException incompatible) {
+                        failures.add(adapter.id() + ": " + incompatible.getMessage());
                         continue;
                     }
                     MatchResult result = adapter.inspectJar(serverJar);
@@ -255,24 +248,15 @@ public final class ChildProcessSupervisor {
                     }
                     failures.add(adapter.id() + ": " + result.diagnostics());
                 }
+            } catch (java.util.ServiceConfigurationError | LinkageError | RuntimeException | IOException failure) {
+                failures.add(jar.getFileName() + ": " + failure);
             }
         }
 
-        // Fallback to built-in classpath ServiceLoader (useful in dev/tests)
-        for (ServerAdapter adapter : ServiceLoader.load(ServerAdapter.class, getClass().getClassLoader())) {
-            if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
-                continue;
-            }
-            MatchResult result = adapter.inspectJar(serverJar);
-            if (result.isCompatible()) {
-                Path jar = adaptersDir.resolve("adapter-" + adapter.id() + ".jar");
-                return new AdapterMatch(adapter, jar.toAbsolutePath().normalize(), result);
-            }
-            failures.add(adapter.id() + ": " + result.diagnostics());
-        }
-
-        logError("Incompatible server JAR: " + serverJar + "\nAdapter diagnostics:\n  - "
-                + String.join("\n  - ", failures));
+        String diagnostics = failures.isEmpty()
+                ? "No adapters found for id '" + config.adapterId + "' in " + adaptersDir
+                : String.join("\n  - ", failures);
+        logError("Incompatible server JAR: " + serverJar + "\nAdapter diagnostics:\n  - " + diagnostics);
         return null;
     }
 
@@ -295,6 +279,7 @@ public final class ChildProcessSupervisor {
         props.setProperty("syncExtensionRulesToClient", Boolean.toString(config.syncExtensionRulesToClient));
         props.setProperty("managedByExternalSupervisor", Boolean.toString(managedByExternal));
         props.setProperty("allowUnsafeServerInternals", Boolean.toString(config.allowUnsafeServerInternals));
+        props.setProperty("feature.lifecycle.stagedRestoreEnabled", Boolean.toString(config.stagedRestoreEnabled));
         props.setProperty("controlPort", Integer.toString(controlPort));
         props.setProperty("controlToken", controlToken);
         for (Map.Entry<String, String> e : config.builtInFeatures.entrySet()) {

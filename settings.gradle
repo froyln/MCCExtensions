@@ -6,7 +6,7 @@ include(
     'mccextensions-gradle-plugin',
     'mccextensions-runtime',
     'mccextensions-agent',
-    'mccextensions-adapter-kisde-1.12.2',
     'mccextensions-launcher',
+    'BetterPerformance',
     'integration-tests'
 )

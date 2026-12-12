@@ -25,7 +25,9 @@ public final class AdapterClassFileTransformer implements ClassFileTransformer {
         this.strict = strict;
         this.verifyBytecode = verifyBytecode;
         for (ClassPatch patch : patches) {
-            patchesByInternalName.put(patch.targetInternalName(), patch);
+            if (patchesByInternalName.putIfAbsent(patch.targetInternalName(), patch) != null) {
+                throw new IllegalArgumentException("Duplicate patch target: " + patch.targetInternalName());
+            }
             audit.registerPatch(patch);
         }
     }
@@ -41,10 +43,11 @@ public final class AdapterClassFileTransformer implements ClassFileTransformer {
             return null;
         }
 
+        java.util.Set<String> hits = new java.util.HashSet<>();
         PatchContext ctx = new PatchContext() {
             @Override
             public void recordHookHit(String hookId) {
-                audit.recordHookHit(hookId);
+                hits.add(hookId);
             }
 
             @Override
@@ -64,13 +67,14 @@ public final class AdapterClassFileTransformer implements ClassFileTransformer {
         try {
             byte[] transformed = patch.transform(classfileBuffer, loader, ctx);
             if (transformed == null) {
+                if (patch.required()) ctx.fail(className, "Required patch returned no class bytes");
                 return null;
             }
-            audit.assertPatchComplete(patch, strict);
+            audit.assertPatchComplete(patch, hits, strict);
             if (verifyBytecode) {
                 verifyClassBytes(className, transformed, loader);
             }
-            audit.recordTransformed(className);
+            audit.recordTransformed(className, hits);
             return transformed;
         } catch (Throwable t) {
             if (!patch.required()) {

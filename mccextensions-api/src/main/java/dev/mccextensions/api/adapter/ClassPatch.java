@@ -10,6 +10,9 @@ public interface ClassPatch {
 
     boolean required();
 
+    /** Whether this required patch must have run before extension initialization. */
+    default boolean requiredAtStartup() { return false; }
+
     List<String> expectedHookIds();
 
     /**

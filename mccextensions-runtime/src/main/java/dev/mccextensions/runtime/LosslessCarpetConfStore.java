@@ -1,5 +1,7 @@
 package dev.mccextensions.runtime;
 
+import dev.mccextensions.api.rule.RuleDefinition;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -14,7 +16,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Lossless parser/writer for Kisde-Carpet's world/carpet.conf.
+ * Lossless parser/writer for Carpet's world/carpet.conf.
  * Preserves unknown/uninstalled extension rules, comments, ordering, and the "locked" directive
  * so removing an extension hides its rules without wiping saved settings on subsequent /carpet setDefault calls.
  */
@@ -24,7 +26,10 @@ public final class LosslessCarpetConfStore {
         private final boolean locked;
         private final List<ConfLine> lines;
 
-        ParsedConf(boolean locked, List<ConfLine> lines) {
+        private final boolean bom;
+
+        ParsedConf(boolean locked, List<ConfLine> lines, boolean bom) {
+            this.bom = bom;
             this.locked = locked;
             this.lines = lines;
         }
@@ -33,8 +38,11 @@ public final class LosslessCarpetConfStore {
 
         public Map<String, String> activeEntries(Predicate<String> isActiveRule) {
             Map<String, String> out = new LinkedHashMap<>();
+            Map<String, String> spellings = new LinkedHashMap<>();
             for (ConfLine line : lines) {
                 if (line.key != null && isActiveRule.test(line.key)) {
+                    String previous = spellings.put(line.key.toLowerCase(Locale.ENGLISH), line.key);
+                    if (previous != null) out.remove(previous);
                     out.put(line.key, line.value);
                 }
             }
@@ -42,23 +50,19 @@ public final class LosslessCarpetConfStore {
         }
 
         public Map<String, String> allEntries() {
-            Map<String, String> out = new LinkedHashMap<>();
-            for (ConfLine line : lines) {
-                if (line.key != null) {
-                    out.put(line.key, line.value);
-                }
-            }
-            return out;
+            return activeEntries(key -> true);
         }
     }
 
     private static final class ConfLine {
         final String raw;
+        final String ending;
         final String key;
         final String value;
 
-        ConfLine(String raw, String key, String value) {
+        ConfLine(String raw, String ending, String key, String value) {
             this.raw = raw;
+            this.ending = ending;
             this.key = key;
             this.value = value;
         }
@@ -66,87 +70,108 @@ public final class LosslessCarpetConfStore {
 
     public ParsedConf read(Path confFile) throws IOException {
         if (confFile == null || !Files.isRegularFile(confFile)) {
-            return new ParsedConf(false, new ArrayList<ConfLine>());
+            return new ParsedConf(false, new ArrayList<ConfLine>(), false);
         }
-        List<String> rawLines = Files.readAllLines(confFile, StandardCharsets.UTF_8);
+        String text = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(Files.readAllBytes(confFile))).toString();
+        boolean bom = text.startsWith("\uFEFF");
+        if (bom) text = text.substring(1);
+        java.util.regex.Matcher lines = java.util.regex.Pattern.compile("([^\\r\\n]*)(\\r\\n|\\r|\\n|\\z)").matcher(text);
         boolean locked = false;
         List<ConfLine> parsed = new ArrayList<>();
-        for (String line : rawLines) {
+        while (lines.find() && lines.start() < text.length()) {
+            String line = lines.group(1);
+            String ending = lines.group(2);
             String trimmed = line.trim();
             if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                parsed.add(new ConfLine(line, null, null));
+                parsed.add(new ConfLine(line, ending, null, null));
                 continue;
             }
             if ("locked".equalsIgnoreCase(trimmed)) {
                 locked = true;
-                parsed.add(new ConfLine(line, null, null));
+                parsed.add(new ConfLine(line, ending, null, null));
                 continue;
             }
             String[] fields = trimmed.split("\\s+", 2);
             if (fields.length == 2) {
-                parsed.add(new ConfLine(line, fields[0], fields[1]));
+                parsed.add(new ConfLine(line, ending, fields[0], fields[1]));
             } else {
-                parsed.add(new ConfLine(line, null, null));
+                parsed.add(new ConfLine(line, ending, null, null));
             }
         }
-        return new ParsedConf(locked, parsed);
+        return new ParsedConf(locked, parsed, bom);
     }
 
-    public synchronized void setEntry(Path confFile, String actualRuleName, String value) throws IOException {
+    public synchronized boolean setEntry(Path confFile, String actualRuleName, String value) throws IOException {
         ParsedConf existing = read(confFile);
         if (existing.isLocked()) {
-            return;
+            return false;
+        }
+        if (!RuleDefinition.canPersistValue(value)) {
+            throw new IOException("Value cannot round-trip through carpet.conf for " + actualRuleName);
         }
         String targetLower = actualRuleName.toLowerCase(Locale.ENGLISH);
-        List<String> outLines = new ArrayList<>();
+        StringBuilder out = new StringBuilder(existing.bom ? "\uFEFF" : "");
         boolean updated = false;
         for (ConfLine line : existing.lines) {
             if (line.key != null && line.key.toLowerCase(Locale.ENGLISH).equals(targetLower)) {
                 if (!updated) {
-                    outLines.add(actualRuleName + " " + value);
+                    out.append(actualRuleName).append(' ').append(value).append(line.ending);
                     updated = true;
                 }
             } else {
-                outLines.add(line.raw);
+                out.append(line.raw).append(line.ending);
             }
         }
         if (!updated) {
-            outLines.add(actualRuleName + " " + value);
+            String separator = existing.lines.stream().map(line -> line.ending)
+                    .filter(e -> !e.isEmpty()).findFirst().orElse("\n");
+            boolean terminated = existing.lines.isEmpty() || !existing.lines.get(existing.lines.size() - 1).ending.isEmpty();
+            if (!terminated) out.append(separator);
+            out.append(actualRuleName).append(' ').append(value);
+            if (terminated) out.append(separator);
         }
-        writeAtomic(confFile, outLines);
+        writeAtomic(confFile, out);
+        return true;
     }
 
-    public synchronized void removeEntry(Path confFile, String ruleName) throws IOException {
+    public synchronized boolean removeEntry(Path confFile, String ruleName) throws IOException {
         ParsedConf existing = read(confFile);
         if (existing.isLocked()) {
-            return;
+            return false;
         }
         String targetLower = ruleName.toLowerCase(Locale.ENGLISH);
-        List<String> outLines = new ArrayList<>();
+        StringBuilder out = new StringBuilder(existing.bom ? "\uFEFF" : "");
+        boolean removed = false;
         for (ConfLine line : existing.lines) {
             if (line.key != null && line.key.toLowerCase(Locale.ENGLISH).equals(targetLower)) {
+                removed = true;
                 continue;
             }
-            outLines.add(line.raw);
+            out.append(line.raw).append(line.ending);
         }
-        writeAtomic(confFile, outLines);
+        if (removed) writeAtomic(confFile, out);
+        return true;
     }
 
-    private static void writeAtomic(Path confFile, List<String> lines) throws IOException {
+    private static void writeAtomic(Path confFile, StringBuilder sb) throws IOException {
         Path parent = confFile.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        StringBuilder sb = new StringBuilder();
-        for (String l : lines) {
-            sb.append(l).append('\n');
-        }
-        Path tmp = confFile.resolveSibling(confFile.getFileName().toString() + ".tmp");
-        Files.write(tmp, sb.toString().getBytes(StandardCharsets.UTF_8));
+        Path tmp = Files.createTempFile(confFile.toAbsolutePath().getParent(), ".carpet-", ".tmp");
         try {
-            Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.write(tmp, sb.toString().getBytes(StandardCharsets.UTF_8));
+            if (Files.isRegularFile(confFile) && Files.getFileAttributeView(confFile,
+                    java.nio.file.attribute.PosixFileAttributeView.class) != null) {
+                Files.setPosixFilePermissions(tmp, Files.getPosixFilePermissions(confFile));
+            }
+            try {
+                Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, confFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 }

@@ -34,4 +34,222 @@ public class MockServerHarnessTest {
         assertFalse(harness.hasRule("leakedRule"));
         assertFalse(harness.hasCommand("leakedcmd"));
     }
+
+    private ExtensionMetadata metadata(String id) {
+        return ExtensionMetadata.parse("{\"id\":\"" + id + "\",\"name\":\"Example\","
+                + "\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\"}");
+    }
+
+    @Test
+    public void aliasConflictPreservesOriginalCommand() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(c -> c.commands().register(CommandSpec.builder("alpha").executor(x -> {}).build()), metadata("one"));
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(c ->
+                c.commands().register(CommandSpec.builder("beta").aliases("Alpha").executor(x -> {}).build()), metadata("two")));
+        assertTrue(server.hasCommand("alpha"));
+        assertFalse(server.hasCommand("beta"));
+    }
+
+    @Test
+    public void unrelatedLoadsPreserveChangedRules() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.putSavedCarpetConf("counter", "3");
+        server.loadExtension(c -> c.rules().register(RuleDefinition.integer("counter", 1).desc("Value").build()), metadata("one"));
+        assertEquals("3", server.getRule("counter"));
+        server.setRule("counter", "9");
+        server.loadExtension(c -> {}, metadata("two"));
+        assertEquals("9", server.getRule("counter"));
+    }
+
+    @Test
+    public void removeMixedCaseDefault() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.putSavedCarpetConf("Count", "8");
+        server.loadExtension(c -> c.rules().register(RuleDefinition.integer("count", 1).desc("test").build()), metadata("one"));
+        assertTrue(server.removeRuleDefault("count"));
+        assertTrue(server.savedCarpetConf().isEmpty());
+        assertEquals("1", server.getRule("count"));
+    }
+
+    @Test
+    public void hideDeniedCompletions() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(c -> {
+            c.commands().register(CommandSpec.builder("sample").permissionRule("disabled").executor(x -> {})
+                    .completer(x -> java.util.Collections.singletonList("option")).build());
+            c.commands().register(CommandSpec.builder("admin").requiredOpLevel(2).executor(x -> {})
+                    .completer(x -> java.util.Collections.singletonList("option")).build());
+        }, metadata("one"));
+        assertTrue(server.completeCommand(null, "sample").isEmpty());
+        assertTrue(server.completeCommand(null, "admin").isEmpty());
+    }
+
+    @Test
+    public void continueAfterListenerFailure() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        int[] calls = {0};
+        server.loadExtension(c -> {
+            c.events().subscribe(String.class, event -> { throw new IllegalStateException("test"); });
+            c.events().subscribe(String.class, event -> calls[0]++);
+        }, metadata("one"));
+        server.fireEvent("event");
+        assertEquals(1, calls[0]);
+    }
+
+    @Test
+    public void shutdownAllowsReload() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        int[] calls = {0};
+        Extension extension = c -> {
+            c.rules().register(RuleDefinition.bool("flag", false).desc("test").build());
+            c.commands().register(CommandSpec.builder("sample").aliases("alias").executor(x -> {}).build());
+            c.events().subscribe(String.class, e -> calls[0]++);
+        };
+        server.loadExtension(extension, metadata("one"));
+        server.shutdownExtension(extension);
+        assertFalse(server.hasCommand("sample"));
+        assertFalse(server.hasCommand("alias"));
+        assertFalse(server.hasRule("flag"));
+        server.loadExtension(extension, metadata("one"));
+        server.fireEvent("event");
+        assertEquals(1, calls[0]);
+    }
+
+    @Test
+    public void ruleCallbackFailureSemantics() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        int[] calls = {0};
+        server.loadExtension(c -> {
+            c.rules().register(RuleDefinition.bool("validate", true).desc("test")
+                    .validator((ctx, value) -> { throw new IllegalStateException("validator"); }).build());
+            dev.mccextensions.api.rule.RuleHandle<Boolean> rule =
+                    c.rules().register(RuleDefinition.bool("observe", true).desc("test").build());
+            rule.onChange((ctx, old, value) -> { throw new IllegalStateException("observer"); });
+            rule.onChange((ctx, old, value) -> calls[0]++);
+        }, metadata("one"));
+        assertFalse(server.setRule("validate", "false"));
+        assertEquals("true", server.getRule("validate"));
+        assertTrue(server.setRule("observe", "false"));
+        assertEquals("false", server.getRule("observe"));
+        assertEquals(1, calls[0]);
+    }
+
+    @Test
+    public void invalidateOldExtensionContexts() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        ExtensionContext[] held = new ExtensionContext[1];
+        Extension demo = ctx -> held[0] = ctx;
+        server.loadExtension(demo, metadata("one"));
+        ExtensionContext old = held[0];
+        server.shutdownExtension(demo);
+        server.loadExtension(demo, metadata("one"));
+        assertThrows(IllegalStateException.class, () ->
+                old.rules().register(RuleDefinition.bool("ghost", true).desc("test").build()));
+        assertThrows(IllegalStateException.class, () -> old.events().subscribe(String.class, e -> {}));
+        assertThrows(IllegalStateException.class, () -> old.scheduler().runAsync(() -> fail()));
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> {
+            held[0] = ctx;
+            throw new IllegalStateException("rollback");
+        }, metadata("two")));
+        assertThrows(IllegalStateException.class, () ->
+                held[0].commands().register(CommandSpec.builder("ghost").executor(c -> {}).build()));
+        assertFalse(server.hasRule("ghost"));
+        assertFalse(server.hasCommand("ghost"));
+    }
+
+    @Test
+    public void rejectInvalidTickPeriods() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(ctx -> {
+            for (int period : new int[]{-1, 0}) {
+                assertThrows(IllegalArgumentException.class, () ->
+                        ctx.scheduler().scheduleRepeatingTicks(() -> {}, 0, period));
+            }
+            assertNotNull(ctx.scheduler().scheduleRepeatingTicks(() -> {}, 0, 1));
+        }, metadata("one"));
+    }
+
+    @Test
+    public void failedRunnableReturnsFuture() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(ctx -> {
+            RuntimeException failure = new IllegalStateException("task");
+            java.util.concurrent.Future<?> future = ctx.server().runOnMainThread(() -> { throw failure; });
+            assertSame(failure, assertThrows(java.util.concurrent.ExecutionException.class, future::get).getCause());
+        }, metadata("one"));
+    }
+
+    @Test
+    public void missingCapabilitiesPreventInitialization() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        ExtensionMetadata meta = ExtensionMetadata.parse("{\"id\":\"demo\",\"name\":\"Demo\",\"version\":\"1.0.0\","
+                + "\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",\"capabilities\":{\"required\":[\"missing\"]}}");
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> fail(), meta));
+        server.registerCapability("missing", String.class, "ok");
+        assertTrue(server.loadExtension(ctx -> {}, meta));
+    }
+
+    @Test
+    public void tickCapabilityAvailable() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(ctx -> assertTrue(ctx.capabilities().has("events.tick")), metadata("one"));
+    }
+
+    @Test
+    public void rejectUnpersistableDefaultsBeforeMutation() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(ctx -> ctx.rules().register(RuleDefinition.string("label", "old").desc("test").build()), metadata("one"));
+        for (String value : new String[]{"", " padded ", "multi\nline"}) {
+            assertFalse(server.setRuleDefault("label", value));
+            assertEquals("old", server.getRule("label"));
+            assertTrue(server.savedCarpetConf().isEmpty());
+        }
+        assertTrue(server.setRule("label", " padded "));
+    }
+
+    @Test
+    public void trackLiveIds() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        Extension first = ctx -> {};
+        server.loadExtension(first, metadata("one"));
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> fail(), metadata("one")));
+        server.shutdownExtension(first);
+        assertThrows(IllegalStateException.class, () ->
+                server.loadExtension(ctx -> { throw new IllegalStateException("failed"); }, metadata("one")));
+        assertTrue(server.loadExtension(ctx -> {}, metadata("one")));
+    }
+
+    @Test
+    public void lifecycleFollowsCallbacksWithoutDuplicateEvents() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        StringBuilder calls = new StringBuilder();
+        Extension first = new Extension() {
+            public void onInitialize(ExtensionContext ctx) {
+                ctx.events().subscribe(dev.mccextensions.api.event.ServerLifecycleEvent.class,
+                        event -> calls.append(event.stage()).append(' '));
+            }
+            public void onServerLoaded(dev.mccextensions.api.ServerContext ctx) { calls.append("server "); }
+            public void onWorldsLoaded(dev.mccextensions.api.WorldContext ctx) { calls.append("worlds "); }
+            public void onShutdown(dev.mccextensions.api.ShutdownContext ctx) { calls.append("stop"); }
+        };
+        server.loadExtension(first, metadata("one"));
+        server.loadExtension(ctx -> {}, metadata("two"));
+        server.shutdownExtension(first);
+        assertEquals("server SERVER_LOADED worlds WORLDS_LOADED SHUTTING_DOWN stop", calls.toString());
+    }
+
+    @Test
+    public void rolledBackLifecycleCannotStopServer() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        ExtensionContext[] saved = {null};
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> {
+            saved[0] = ctx;
+            throw new IllegalStateException("failed");
+        }, metadata("one")));
+        assertThrows(IllegalStateException.class, () -> saved[0].lifecycle().requestShutdown());
+        assertThrows(IllegalStateException.class, () ->
+                saved[0].lifecycle().requestStagedRestore(tmp.getRoot().toPath(), "world", true));
+        assertFalse(server.isShutdownRequested());
+        assertNull(server.lastStagedRestoreArchive());
+    }
 }

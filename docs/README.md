@@ -1,6 +1,6 @@
 # MCCExtensions Documentation
 
-Welcome to the documentation for **MCCExtensions** — the standalone Java 8 launcher, in-memory Java agent, Carpet 1.12.2 adapter, and extension ecosystem for Minecraft servers.
+**MCCExtensions** is a standalone launcher and in-memory Java agent for extending Minecraft servers through compatible adapters. Install a [Carpet adapter](architecture/carpet-1.12.2-adapter.md) separately.
 
 ## Reading Routes
 
@@ -26,12 +26,12 @@ Welcome to the documentation for **MCCExtensions** — the standalone Java 8 lau
 ### Core Contributors & Adapter Authors
 1. [Architecture Overview](architecture/overview.md) — process diagram, directory layout, responsibility map, and classloader boundaries
 2. [Java Agent & Bytecode Pipeline](architecture/agent-and-bytecode.md) — `Premain`, relocated ASM, `JarInspectingClassWriter`, `TransformAudit`, and `ParentLivenessWatchdog`
-3. [Carpet 1.12.2 Adapter](architecture/carpet-1.12.2-adapter.md) — 2-tier fingerprinting, Notch mappings, patches, and lossless `carpet.conf`
+3. [Carpet 1.12.2 Adapters](architecture/carpet-1.12.2-adapter.md) — supported builds, fingerprinting, Notch mappings, patches, and lossless `carpet.conf`
 4. [Writing a New Server Adapter](architecture/writing-a-new-adapter.md) — implementing `ServerAdapter` SPI for future Carpet revisions or other servers
 5. [Architecture Decisions (ADRs)](architecture/architecture-decisions.md) — verified repository evidence, blockers, and resolved tradeoffs
 
 ## Ecosystem Repositories
 
-- Core launcher, agent, API, testkit, Gradle plugin, and adapter: `https://github.com/froyln/MCCExtensions`
+- Core launcher, agent, API, testkit, and Gradle plugin: `https://github.com/froyln/MCCExtensions`
 - Extension developer starter template: `https://github.com/froyln/MCCExtensions-Template`
 - First-party extensions: `MCCExtensions-ChatBridge`, `MCCExtensions-Backups`, `MCCExtensions-RNG`

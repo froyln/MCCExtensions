@@ -45,18 +45,17 @@ public final class ParentLivenessWatchdog {
             String line;
             while ((line = in.readLine()) != null) {
                 if ("SHUTDOWN".equalsIgnoreCase(line.trim())) {
-                    triggerGracefulStop("Launcher requested shutdown");
-                    return;
+                    triggerGracefulStop("Launcher requested shutdown", false);
                 }
             }
             // EOF means parent launcher died (including SIGKILL)
-            triggerGracefulStop("Parent launcher connection lost (EOF)");
+            triggerGracefulStop("Parent launcher connection lost (EOF)", true);
         } catch (Throwable e) {
-            triggerGracefulStop("Parent launcher connection closed: " + e.getMessage());
+            triggerGracefulStop("Parent launcher connection closed: " + e.getMessage(), true);
         }
     }
 
-    private static void triggerGracefulStop(String reason) {
+    private static void triggerGracefulStop(String reason, boolean disconnected) {
         System.err.println("[MCCExtensions] " + reason + "; initiating server shutdown");
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
         if (rt != null) {
@@ -67,8 +66,8 @@ public final class ParentLivenessWatchdog {
                 } catch (Throwable ignored) {
                 }
             }
-            rt.onServerStopping(reason);
         }
+        if (!disconnected) return;
         // Fallback hard-exit timer if the server thread was blocked during early boot or hung
         Thread fallback = new Thread(() -> {
             try {

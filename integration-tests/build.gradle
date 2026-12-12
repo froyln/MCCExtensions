@@ -6,7 +6,6 @@ dependencies {
     testImplementation project(':mccextensions-api')
     testImplementation project(':mccextensions-runtime')
     testImplementation project(':mccextensions-agent')
-    testImplementation project(':mccextensions-adapter-kisde-1.12.2')
     testImplementation project(':mccextensions-launcher')
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testImplementation 'org.ow2.asm:asm:9.7.1'
@@ -14,21 +13,36 @@ dependencies {
     testImplementation 'org.ow2.asm:asm-util:9.7.1'
 }
 
+def gnembonJar = providers.gradleProperty('gnembonJar')
 tasks.named('test') {
+    if (gnembonJar.isPresent()) {
+        def fixture = rootProject.file(gnembonJar.get())
+        inputs.file(fixture)
+        systemProperty 'mccextensions.gnembonJar', fixture.absolutePath
+    }
+    ['kisdeJar', 'kisdeAdapterJar', 'gnembonAdapterJar'].each { key ->
+        if (project.hasProperty(key)) {
+            def artifact = rootProject.file(project.property(key))
+            inputs.file(artifact)
+            systemProperty "mccextensions.${key}", artifact.absolutePath
+        }
+    }
+    inputs.files(project(':BetterPerformance').tasks.named('jar'))
     dependsOn(
         ':mccextensions-launcher:shadowJar',
         ':mccextensions-agent:shadowJar',
         ':mccextensions-runtime:shadowJar',
-        ':mccextensions-adapter-kisde-1.12.2:shadowJar',
         ':mccextensions-api:jar'
     )
     doFirst {
+        systemProperty 'betterPerformanceJar', project(':BetterPerformance').tasks.named('jar').get().archiveFile.get().asFile.absolutePath
         systemProperty 'mccextensions.launcherJar', project(':mccextensions-launcher').tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath
         systemProperty 'mccextensions.agentJar', project(':mccextensions-agent').tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath
         systemProperty 'mccextensions.runtimeJar', project(':mccextensions-runtime').tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath
-        systemProperty 'mccextensions.adapterJar', project(':mccextensions-adapter-kisde-1.12.2').tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath
         systemProperty 'mccextensions.apiJar', project(':mccextensions-api').tasks.named('jar').get().archiveFile.get().asFile.absolutePath
-        systemProperty 'mccextensions.java8Bin', '/usr/lib/jvm/java-8-openjdk/bin/java'
-        systemProperty 'mccextensions.kisdeJar', '/home/froyln/Dev/Kisde-carpet/build/distributions/Kisde-Carpet-1.12.2-end-portal-fix.jar'
+        systemProperty 'mccextensions.java8Bin', javaLauncher.get().executablePath.asFile.absolutePath
+        if (!project.hasProperty('kisdeJar')) {
+            systemProperty 'mccextensions.kisdeJar', rootProject.file('../Kisde-carpet/build/distributions/Kisde-Carpet-1.12.2-end-portal-fix.jar').absolutePath
+        }
     }
 }

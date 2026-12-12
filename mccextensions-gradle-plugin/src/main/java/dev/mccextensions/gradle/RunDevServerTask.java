@@ -20,6 +20,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 public abstract class RunDevServerTask extends DefaultTask {
+    public RunDevServerTask() {
+        getOutputs().upToDateWhen(task -> false);
+    }
+
     @InputFile
     public abstract RegularFileProperty getExtensionJar();
 
@@ -46,7 +50,7 @@ public abstract class RunDevServerTask extends DefaultTask {
     @TaskAction
     public void run() throws Exception {
         if (!getLauncherJar().isPresent() || !getServerJar().isPresent()) {
-            throw new GradleException("Configure mccextensions { launcherJar = ...; serverJar = ... } or pass -PmccextensionsLauncherJar and -PkisdeJar");
+            throw new GradleException("Configure mccextensions { launcherJar = ...; serverJar = ... } or pass -PmccextensionsLauncherJar and -PmccextensionsServerJar");
         }
         File launcher = getLauncherJar().get().getAsFile();
         File server = getServerJar().get().getAsFile();
@@ -59,31 +63,42 @@ public abstract class RunDevServerTask extends DefaultTask {
         Files.createDirectories(extensionsDir);
         Files.createDirectories(serverDir);
 
-        // Clean stale extension JARs and copy freshly built extension
-        try (java.util.stream.Stream<Path> s = Files.list(extensionsDir)) {
-            for (Path p : (Iterable<Path>) s::iterator) {
-                if (p.getFileName().toString().endsWith(".jar")) {
-                    Files.deleteIfExists(p);
-                }
-            }
-        }
-        Files.copy(extJar.toPath(), extensionsDir.resolve(extJar.getName()), StandardCopyOption.REPLACE_EXISTING);
-
         Path eula = serverDir.resolve("eula.txt");
         if (!Files.exists(eula)) {
-            Files.write(eula, "eula=true\n".getBytes(StandardCharsets.UTF_8));
+            Files.write(eula, "eula=false\n".getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
         }
+        java.util.Properties terms = new java.util.Properties();
+        try (java.io.InputStream in = Files.newInputStream(eula)) {
+            terms.load(in);
+        }
+        if (!Boolean.parseBoolean(terms.getProperty("eula"))) {
+            throw new GradleException("Review the Minecraft EULA at https://aka.ms/MinecraftEULA and set eula=true in "
+                    + eula + " only if you agree.");
+        }
+
+        // Clean stale extension JARs and copy freshly built extension
+        Path marker = home.resolve(".dev-extension");
+        Path target = extensionsDir.resolve(extJar.getName());
+        Files.copy(extJar.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
+        if (Files.isRegularFile(marker)) {
+            String previous = new String(Files.readAllBytes(marker), StandardCharsets.UTF_8);
+            Path stale = extensionsDir.resolve(previous).normalize();
+            if (extensionsDir.equals(stale.getParent()) && previous.endsWith(".jar") && !target.equals(stale)) {
+                Files.deleteIfExists(stale);
+            }
+        }
+        Files.write(marker, extJar.getName().getBytes(StandardCharsets.UTF_8));
 
         String extraJvm = getDebug().get()
                 ? "    - \"-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=" + getDebugPort().get() + "\"\n"
                 : "";
         String configYml = "schemaVersion: 1\n"
                 + "server:\n"
-                + "  directory: \"" + serverDir.toAbsolutePath() + "\"\n"
-                + "  jar: \"" + server.getAbsolutePath() + "\"\n"
+                + "  directory: " + yamlString(serverDir.toAbsolutePath()) + "\n"
+                + "  jar: " + yamlString(server.getAbsolutePath()) + "\n"
                 + "  args: [\"nogui\"]\n"
                 + "jvm:\n"
-                + "  javaExecutable: \"" + getJava8Executable().get() + "\"\n"
+                + "  javaExecutable: " + yamlString(getJava8Executable().get()) + "\n"
                 + "  minMemory: \"512M\"\n"
                 + "  maxMemory: \"1G\"\n"
                 + (extraJvm.isEmpty() ? "  extraArgs: []\n" : "  extraArgs:\n" + extraJvm)
@@ -112,5 +127,9 @@ public abstract class RunDevServerTask extends DefaultTask {
         if (exit != 0) {
             throw new GradleException("Dev server exited with non-zero code: " + exit);
         }
+    }
+
+    static String yamlString(Object value) {
+        return new com.google.gson.Gson().toJson(value.toString());
     }
 }

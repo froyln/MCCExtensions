@@ -26,16 +26,15 @@ Verifies:
 
 ## 3. Live Dev Server & Remote JDWP Debugging
 
-Set the server path in `build.gradle`:
-
-```groovy
-mccextensions {
-    serverJar.set(file('/path/to/server.jar'))
-}
-```
+Copy your adapter JAR to `.dev-server/mccextensions/adapters/`. The first launch creates `.dev-server/server/eula.txt` with `eula=false` and stops. Review the [Minecraft EULA](https://aka.ms/MinecraftEULA). If you agree, set `eula=true` there and rerun the command.
 
 ```bash
-./gradlew runDevServer -PmccextensionsLauncherJar=/path/to/mccextensions.jar -Pdebug=true
+./gradlew runDevServer \
+  -PmccextensionsLauncherJar=/path/to/mccextensions.jar \
+  -PmccextensionsServerJar=/path/to/server.jar \
+  -Pdebug=true
 ```
 
 Runs a disposable `.dev-server/` with `verifyBytecode: true`, `failurePolicy: fail-fast`, and JDWP listening on port `5005`.
+
+Place the matching adapter’s `-all.jar` in `.dev-server/mccextensions/adapters/` before running the task. The task uses automatic adapter selection.

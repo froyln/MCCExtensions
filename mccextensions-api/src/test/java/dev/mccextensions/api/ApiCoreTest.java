@@ -7,6 +7,8 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ApiCoreTest {
+    private enum CaseMode { ON, on }
+
     @Test
     public void semVerRangeMatching() {
         SemVer v = SemVer.parse("1.2.3");
@@ -75,5 +77,105 @@ public class ApiCoreTest {
         assertTrue(rule.validator().validate(null, "ops").isValid());
         assertTrue(rule.validator().validate(null, "2").isValid());
         assertFalse(rule.validator().validate(null, "admin").isValid());
+    }
+
+    @Test
+    public void comparesPrereleaseIdentifiers() {
+        assertTrue(SemVer.parse("1.0.0-rc.10").satisfies(">1.0.0-rc.2"));
+        assertTrue(SemVer.parse("1.0.0-a").satisfies(">1.0.0-99999999999999999999"));
+        assertTrue(SemVer.parse("1.0.0-a.1").satisfies(">1.0.0-a"));
+    }
+
+    @Test
+    public void rejectsMalformedVersions() {
+        for (String value : new String[]{"01.0.0", "1.0.0-rc..2", "1.0.0-01", "1.0.0+build."}) {
+            assertThrows(IllegalArgumentException.class, () -> SemVer.parse(value));
+        }
+        assertEquals("1.0.0+01", SemVer.parse("1.0.0+01").toString());
+    }
+
+    @Test
+    public void checksEveryRangeAlternative() {
+        for (String range : new String[]{"|| >=99.0.0", "* ||", "* || invalid", ">2.0.0 invalid"}) {
+            assertThrows(IllegalArgumentException.class, () -> SemVer.parse("1.0.0").satisfies(range));
+        }
+    }
+
+    @Test
+    public void rejectInvalidPresets() throws Exception {
+        assertThrows(IllegalArgumentException.class, () ->
+                RuleDefinition.integer("count", 1).desc("test").creativeDefault("oops").build());
+        assertThrows(IllegalArgumentException.class, () ->
+                RuleDefinition.bool("flag", true).desc("test").survivalDefault("yes").build());
+    }
+
+    @Test
+    public void rejectUnpersistableNames() throws Exception {
+        for (String name : new String[]{"#private", "a\tb", "a\nb"}) {
+            assertThrows(IllegalArgumentException.class, () -> RuleDefinition.bool(name, true).desc("test").build());
+        }
+    }
+
+    @Test
+    public void validateRangesEvenWhenProviderAbsent() throws Exception {
+        String prefix = "{\"id\":\"demo\",\"name\":\"Demo\",\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",";
+        for (String fields : new String[]{"\"apiVersion\":\"oops\"",
+                "\"apiVersion\":\"*\",\"adapters\":{\"demo\":\"oops\"}",
+                "\"apiVersion\":\"*\",\"dependencies\":{\"optional\":{\"other\":\"bad\"}}",
+                "\"apiVersion\":\"*\",\"dependencies\":{\"required\":{\"other\":null}}"}) {
+            assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(prefix + fields + "}"));
+        }
+    }
+
+    @Test
+    public void validatePackageExports() throws Exception {
+        String prefix = "{\"id\":\"demo\",\"name\":\"Demo\",\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",";
+        String json = prefix + "\"apiVersion\":\"*\",\"exports\":[";
+        for (String pkg : new String[]{"null", "\"a..b\"", "\" \"", "\"/bad\""}) {
+            assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(json + pkg + "]}"));
+        }
+        ExtensionMetadata.parse(json + "\"example.api\",\"other.api.\"]}");
+    }
+
+    @Test
+    public void maxVersionRanges() throws Exception {
+        assertTrue(SemVer.parse("2147483647.0.0").satisfies("^2147483647.0.0"));
+        assertTrue(SemVer.parse("0.2147483647.1").satisfies("^0.2147483647.0"));
+        assertTrue(SemVer.parse("0.0.2147483647").satisfies("^0.0.2147483647"));
+        assertTrue(SemVer.parse("1.2147483647.0").satisfies("~1.2147483647.0"));
+        assertFalse(SemVer.parse("2.0.0").satisfies("~1.2147483647.0"));
+    }
+
+    @Test
+    public void invalidCommandTokens() throws Exception {
+        for (String token : new String[]{null, "", "two words", "two\twords", "a\nb"}) {
+            assertThrows(IllegalArgumentException.class, () -> dev.mccextensions.api.command.CommandSpec.builder(token));
+            assertThrows(IllegalArgumentException.class, () ->
+                    dev.mccextensions.api.command.CommandSpec.builder("sample").aliases(token));
+        }
+    }
+
+    @Test
+    public void caseDistinctEnumsRoundTrip() throws Exception {
+        for (CaseMode value : CaseMode.values()) {
+            assertSame(value, RuleDefinition.parseValue(CaseMode.class, RuleDefinition.formatValue(value)));
+        }
+        assertSame(CaseMode.ON, RuleDefinition.parseValue(CaseMode.class, "On"));
+    }
+
+    @Test
+    public void nullRuleCategoryRejected() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> RuleDefinition.bool("flag", true)
+                .categories(RuleCategoryTag.FEATURE, null).desc("test").build());
+    }
+
+    @Test
+    public void permissionPresetValidation() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> RuleDefinition.commandPermission("demo", "ops")
+                .desc("test").creativeDefault("bad").build());
+        assertThrows(IllegalArgumentException.class, () -> RuleDefinition.commandPermission("demo", "ops")
+                .desc("test").bugFixDefault("5").build());
+        RuleDefinition.commandPermission("demo", "ops").desc("test").survivalDefault("0").build();
+        RuleDefinition.string("demo", "test").desc("test").creativeDefault("other").build();
     }
 }

@@ -222,4 +222,308 @@ public class RuntimeCoreTest {
                 + "\"dependencies\":{\"required\":" + depsJson + "},\"exclusiveSlots\":" + slotsJson + "}";
         return new ExtensionDiscovery.DiscoveredExtension(null, ExtensionMetadata.parse(json));
     }
+
+    @Test
+    public void snapshotLookupRemainsStable() {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        rules.register("demo", RuleDefinition.integer("sampleValue", 1).desc("Example").build());
+        dev.mccextensions.api.RuleSnapshot snapshot = rules.snapshot();
+        rules.set("sampleValue", "2", false);
+        assertEquals("1", snapshot.get("SAMPLEVALUE"));
+        assertEquals(snapshot.get("sampleValue"), snapshot.allValues().get("sampleValue"));
+    }
+
+    @Test
+    public void stringRuleValuesAreCaseSensitive() {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        RuleHandle<String> label = rules.register("demo", RuleDefinition.string("label", "ABC").desc("Label").build());
+        assertTrue(rules.set("LABEL", "abc", false));
+        assertFalse(label.isDefault());
+        assertEquals(Collections.singletonList("label"), rules.findNonDefault(false));
+    }
+
+    private enum Mode {
+        A, B;
+        @Override public String toString() { return "mode-" + name(); }
+    }
+
+    @Test
+    public void enumRulesRoundTripUsingNames() {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        rules.register("demo", RuleDefinition.enumeration("mode", Mode.class, Mode.A).desc("Mode").build());
+        assertTrue(rules.set("mode", "B", false));
+        rules.resetToVanilla(false);
+        assertEquals("A", rules.get("mode"));
+    }
+
+    @Test
+    public void unrepresentableValuesLeaveConfigIntact() throws Exception {
+        Path file = tmp.newFile().toPath();
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        store.setEntry(file, "label", "first value");
+        for (String value : Arrays.asList("", " x", "x ", "x\ny")) {
+            assertThrows(java.io.IOException.class, () -> store.setEntry(file, "label", value));
+        }
+        assertEquals("first value", store.read(file).allEntries().get("label"));
+    }
+
+    @Test
+    public void cancelledDelaysLeaveTheQueueImmediately() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            scheduler.scheduleAsync(() -> {}, 60000).cancel();
+            java.lang.reflect.Field field = RuntimeScheduler.class.getDeclaredField("asyncExecutor");
+            field.setAccessible(true);
+            java.util.concurrent.ScheduledThreadPoolExecutor executor =
+                    (java.util.concurrent.ScheduledThreadPoolExecutor) field.get(scheduler);
+            assertTrue(executor.getQueue().isEmpty());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    public void shutdownRejectsNewWorkAndStopsCurrentBatch() {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        StringBuilder calls = new StringBuilder();
+        scheduler.scheduleRepeatingTicks(scheduler::shutdown, 0, 1);
+        scheduler.scheduleRepeatingTicks(() -> calls.append("late"), 0, 1);
+        scheduler.onServerTick();
+        scheduler.onServerTick();
+        assertEquals("", calls.toString());
+        assertThrows(java.util.concurrent.RejectedExecutionException.class,
+                () -> scheduler.scheduleRepeatingTicks(() -> {}, 0, 1));
+    }
+
+    @Test
+    public void rejectedRegistrationsCannotEscapeRollback() throws Exception {
+        Path root = tmp.newFolder().toPath();
+        dev.mccextensions.api.adapter.AdapterConfig config =
+                new dev.mccextensions.api.adapter.AdapterConfig(root, root, false, false, false, null);
+        MCCExtensionsRuntime runtime = new MCCExtensionsRuntime(root, root, root, null, false, null, config, null);
+        RegistrationTransaction tx = new RegistrationTransaction("demo");
+        java.lang.reflect.Method create = MCCExtensionsRuntime.class.getDeclaredMethod(
+                "createContext", ExtensionMetadata.class, RegistrationTransaction.class);
+        create.setAccessible(true);
+        ExtensionMetadata meta = mockExt("demo", "1.0.0", Collections.emptyMap(),
+                Collections.emptyList(), Collections.emptyList()).metadata();
+        dev.mccextensions.api.ExtensionContext context = (dev.mccextensions.api.ExtensionContext)
+                create.invoke(runtime, meta, tx);
+        tx.rollback();
+        StringBuilder calls = new StringBuilder();
+        assertThrows(IllegalStateException.class, () ->
+                context.scheduler().scheduleRepeatingTicks(() -> calls.append("late"), 0, 1));
+        assertThrows(IllegalStateException.class, () ->
+                context.rules().register(RuleDefinition.bool("lateRule", false).desc("Late").build()));
+        runtime.onTickStart(1);
+        assertEquals("", calls.toString());
+        assertFalse(context.rules().hasRule("lateRule"));
+        runtime.onServerStopping("test");
+    }
+
+    @Test
+    public void lockedCommandsIgnorePresets() throws Exception {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        registry.register("demo", RuleDefinition.commandPermission("commandSample", "ops").desc("test")
+                .bugFixDefault("true").creativeDefault("true").survivalDefault("true").build());
+        registry.resetToBugFixes(true);
+        assertEquals("false", registry.get("commandSample"));
+        registry.resetToCreative(true);
+        assertEquals("false", registry.get("commandSample"));
+        registry.resetToSurvival(true);
+        assertEquals("false", registry.get("commandSample"));
+        registry.resetToCreative(false);
+        assertEquals("true", registry.get("commandSample"));
+    }
+
+    @Test
+    public void retainMixedEndings() throws Exception {
+        Path file = tmp.newFile().toPath();
+        String text = "# notes\r\ncount 1\rinactive abc\nother true";
+        java.nio.file.Files.write(file, text.getBytes("UTF-8"));
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        store.removeEntry(file, "absent");
+        assertArrayEquals(text.getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
+        store.setEntry(file, "count", "2");
+        assertArrayEquals(text.replace("count 1", "count 2").getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
+    }
+
+    @Test
+    public void lastCaseVariantWins() throws Exception {
+        Path file = tmp.newFile().toPath();
+        java.nio.file.Files.write(file, Arrays.asList("count 1", "Count 2", "count 3"));
+        LosslessCarpetConfStore.ParsedConf parsed = new LosslessCarpetConfStore().read(file);
+        assertEquals(Collections.singletonMap("count", "3"), parsed.allEntries());
+        assertEquals(parsed.allEntries(), parsed.activeEntries(k -> k.equalsIgnoreCase("count")));
+    }
+
+    @Test
+    public void unsubscribeIsIdempotent() throws Exception {
+        RuntimeEventBus bus = new RuntimeEventBus();
+        int[] calls = {0};
+        dev.mccextensions.api.event.EventListener<String> listener = event -> calls[0]++;
+        dev.mccextensions.api.event.Subscription sub = bus.subscribe(String.class, listener);
+        bus.subscribe(String.class, listener);
+        sub.unsubscribe();
+        sub.unsubscribe();
+        bus.post("test");
+        assertEquals(1, calls[0]);
+    }
+
+    @Test
+    public void shutdownCancelsQueuedWork() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        TaskHandle async = scheduler.scheduleAsync(() -> fail(), 3600000);
+        TaskHandle delayed = scheduler.scheduleRepeatingTicks(() -> fail(), 10, 5);
+        TaskHandle recurring = scheduler.scheduleRepeatingTicks(() -> {}, 0, 1);
+        scheduler.onServerTick();
+        scheduler.shutdown();
+        assertTrue(async.isCancelled());
+        assertTrue(delayed.isCancelled());
+        assertTrue(recurring.isCancelled());
+    }
+
+    @Test
+    public void cancelOnlyAffectedTickTasks() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            int[] calls = {0};
+            TaskHandle recurring = scheduler.scheduleRepeatingTicks(() -> calls[0]++, 0, 1);
+            TaskHandle delayed = scheduler.scheduleRepeatingTicks(() -> fail(), 2, 1);
+            scheduler.scheduleRepeatingTicks(() -> calls[0]++, 2, 1);
+            scheduler.onServerTick();
+            recurring.cancel();
+            delayed.cancel();
+            delayed.cancel();
+            scheduler.onServerTick();
+            scheduler.onServerTick();
+            assertEquals(2, calls[0]);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    public void preserveRecoveryFiles() throws Exception {
+        Path file = tmp.newFolder().toPath().resolve("carpet.conf");
+        Path recovery = file.resolveSibling("carpet.conf.tmp");
+        java.nio.file.Files.write(recovery, new byte[]{7});
+        new LosslessCarpetConfStore().setEntry(file, "count", "1");
+        assertArrayEquals(new byte[]{7}, java.nio.file.Files.readAllBytes(recovery));
+    }
+
+    @Test
+    public void bomDoesNotHideLockOrFirstRule() throws Exception {
+        Path file = tmp.newFile().toPath();
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        java.nio.file.Files.write(file, "\uFEFFlocked\r\ncount 1".getBytes("UTF-8"));
+        assertTrue(store.read(file).isLocked());
+        assertFalse(store.setEntry(file, "count", "2"));
+        assertFalse(store.removeEntry(file, "count"));
+        java.nio.file.Files.write(file, "\uFEFFcount 1".getBytes("UTF-8"));
+        store.setEntry(file, "count", "2");
+        assertArrayEquals("\uFEFFcount 2".getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
+    }
+
+    @Test
+    public void overlappingExportsResolveIndependentlyOfOrder() throws Exception {
+        java.net.URL empty = tmp.newFolder().toURI().toURL();
+        java.net.URL junit = org.junit.Assert.class.getProtectionDomain().getCodeSource().getLocation();
+        try (ExtensionClassLoader broad = new ExtensionClassLoader("broad", empty, null, false, null);
+             ExtensionClassLoader specific = new ExtensionClassLoader("specific", junit, null, false, null)) {
+            Map<String, ExtensionClassLoader> exports = new java.util.LinkedHashMap<>();
+            exports.put("org.", broad);
+            exports.put("org.junit.", specific);
+            try (ExtensionClassLoader consumer = new ExtensionClassLoader("consumer", empty, null, false, exports)) {
+                assertSame(specific, consumer.loadClass("org.junit.Assert").getClassLoader());
+            }
+            exports.put("org.", specific);
+            exports.put("org.junit.", broad);
+            try (ExtensionClassLoader consumer = new ExtensionClassLoader("fallback", empty, null, false, exports)) {
+                assertSame(specific, consumer.loadClass("org.junit.Assert").getClassLoader());
+            }
+        }
+    }
+
+    @Test
+    public void saveAfterShutdownDoesNotReachExtensions() throws Exception {
+        Path root = tmp.newFolder().toPath();
+        dev.mccextensions.api.adapter.AdapterConfig config =
+                new dev.mccextensions.api.adapter.AdapterConfig(root, root, false, false, false, null);
+        MCCExtensionsRuntime runtime = new MCCExtensionsRuntime(root, root, root, null, false, null, config, null);
+        int[] calls = {0};
+        runtime.events().subscribe(dev.mccextensions.api.event.WorldSaveEvent.class, e -> calls[0]++);
+        runtime.events().subscribe(dev.mccextensions.api.event.ServerLifecycleEvent.class, e -> calls[0]++);
+        runtime.onWorldsSaved();
+        runtime.onServerStopping("test");
+        runtime.onWorldsSaved();
+        assertEquals(2, calls[0]);
+        assertThrows(IllegalStateException.class, () -> runtime.events().subscribe(String.class, e -> {}));
+    }
+
+    @Test
+    public void failedPersistenceLeavesValueAndListenersAlone() throws Exception {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        RuleHandle<Integer> rule = registry.register("demo", RuleDefinition.integer("probe", 1).desc("test").build());
+        int[] calls = {0};
+        rule.onChange((ctx, before, after) -> calls[0]++);
+        assertFalse(registry.set("probe", "5", false, (name, value) -> false));
+        assertEquals("1", registry.get("probe"));
+        assertEquals(0, calls[0]);
+        assertTrue(registry.set("probe", "05", false, (name, value) -> value.equals("5")));
+        assertEquals(1, calls[0]);
+    }
+
+    @Test
+    public void rejectedResetDoesNotEraseSavedDefault() throws Exception {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        registry.register("demo", RuleDefinition.integer("probe", 1).desc("test")
+                .validator((ctx, value) -> value == 1 ? ValidationResult.reject("blocked") : ValidationResult.accept()).build());
+        assertTrue(registry.set("probe", "5", true));
+        assertFalse(registry.set("probe", registry.getDefault("probe", false), false, (name, value) -> {
+            fail("Rejected reset reached the file store");
+            return true;
+        }));
+        assertEquals("5", registry.get("probe"));
+    }
+
+    @Test
+    public void preserveFileMode() throws Exception {
+        Path file = tmp.newFile().toPath();
+        org.junit.Assume.assumeTrue(java.nio.file.Files.getFileStore(file).supportsFileAttributeView("posix"));
+        java.util.Set<java.nio.file.attribute.PosixFilePermission> mode =
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-r-----");
+        java.nio.file.Files.setPosixFilePermissions(file, mode);
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        store.setEntry(file, "rule", "true");
+        assertEquals(mode, java.nio.file.Files.getPosixFilePermissions(file));
+        store.removeEntry(file, "rule");
+        assertEquals(mode, java.nio.file.Files.getPosixFilePermissions(file));
+    }
+
+    @Test
+    public void mixedCasePermissionHonorsLock() throws Exception {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        registry.register("demo", RuleDefinition.commandPermission("CommandFoo", "ops").desc("test")
+                .creativeDefault("true").build());
+        registry.resetToCreative(true);
+        assertEquals("false", registry.get("commandfoo"));
+        assertEquals("false", registry.getDefault("COMMANDFOO", true));
+    }
+
+    @Test
+    public void ordinaryCommandPrefixedRulesKeepTypedDefaults() throws Exception {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        registry.register("demo", RuleDefinition.integer("commandLimit", 1).desc("test").creativeDefault("5").build());
+        registry.register("demo", RuleDefinition.commandPermission("manage", "ops").desc("test").build());
+        registry.register("demo", RuleDefinition.bool("commandFlag", true).desc("test").build());
+        registry.set("commandLimit", "3", false);
+        registry.resetToVanilla(true);
+        assertEquals("1", registry.get("commandLimit"));
+        assertEquals("1", registry.getDefault("commandLimit", true));
+        assertEquals("false", registry.get("manage"));
+        assertEquals("false", registry.get("commandFlag"));
+        registry.resetToCreative(true);
+        assertEquals("5", registry.get("commandLimit"));
+    }
 }

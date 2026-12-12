@@ -68,16 +68,12 @@ public final class MyExtension implements Extension {
 
 ## 5. Run Live Against Carpet 1.12.2
 
-Set the server path in `build.gradle`:
-
-```groovy
-mccextensions {
-    serverJar.set(file('/path/to/server.jar'))
-}
-```
+Copy your adapter JAR to `.dev-server/mccextensions/adapters/`. The first launch creates `.dev-server/server/eula.txt` with `eula=false` and stops. Review the [Minecraft EULA](https://aka.ms/MinecraftEULA). If you agree, set `eula=true` there and rerun the command.
 
 ```bash
-./gradlew runDevServer -PmccextensionsLauncherJar=/path/to/mccextensions.jar
+./gradlew runDevServer \
+  -PmccextensionsLauncherJar=/path/to/mccextensions.jar \
+  -PmccextensionsServerJar=/path/to/server.jar
 ```
 
 Add `-Pdebug=true` to attach a remote JDWP debugger on port `5005`.

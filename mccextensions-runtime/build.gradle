@@ -11,6 +11,7 @@ dependencies {
 }
 
 shadowJar {
+    exclude 'META-INF/versions/**'
     archiveClassifier.set('all')
     relocate 'org.objectweb.asm', 'mccextensions.shaded.org.objectweb.asm'
     relocate 'org.yaml.snakeyaml', 'mccextensions.shaded.org.yaml.snakeyaml'

@@ -15,6 +15,7 @@ import dev.mccextensions.api.command.CommandSpec;
 import dev.mccextensions.api.command.TextComponent;
 import dev.mccextensions.api.event.EventBus;
 import dev.mccextensions.api.event.EventListener;
+import dev.mccextensions.api.event.ServerLifecycleEvent;
 import dev.mccextensions.api.event.Subscription;
 import dev.mccextensions.api.rule.RuleChangeContext;
 import dev.mccextensions.api.rule.RuleChangeListener;
@@ -50,13 +51,15 @@ import java.util.logging.Logger;
  * carpet.conf persistence, commands, events, and transactional rollback without a Minecraft JAR.
  */
 public final class MockServerHarness {
+    private String modName = "Carpet";
+    private String providerId = "mock";
     private final Path tempRoot;
     private final Path configDir;
     private final Path worldDir;
     private final Map<String, RuleEntry<?>> rules = new LinkedHashMap<>();
     private final Map<String, CommandSpec> commands = new LinkedHashMap<>();
     private final Map<Class<?>, List<EventListener<?>>> listeners = new LinkedHashMap<>();
-    private final Map<String, String> savedCarpetConf = new LinkedHashMap<>();
+    private final Map<String, String> savedCarpetConf = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private final List<String> broadcasts = new ArrayList<>();
     private final List<String> consoleCommands = new ArrayList<>();
     private final Map<Class<?>, Object> capabilityInstances = new LinkedHashMap<>();
@@ -78,6 +81,7 @@ public final class MockServerHarness {
         }
         capabilityNames.add("carpet.rules");
         capabilityNames.add("commands");
+        capabilityNames.add("events.tick");
         capabilityNames.add("events.chat");
         capabilityNames.add("events.player");
         capabilityNames.add("events.broadcast");
@@ -88,6 +92,12 @@ public final class MockServerHarness {
     public <T> MockServerHarness registerCapability(String name, Class<T> type, T instance) {
         capabilityNames.add(name);
         capabilityInstances.put(type, instance);
+        return this;
+    }
+
+    public MockServerHarness setServerIdentity(String modName, String adapterId) {
+        this.modName = modName;
+        this.providerId = adapterId;
         return this;
     }
 
@@ -110,51 +120,85 @@ public final class MockServerHarness {
         return Collections.unmodifiableMap(savedCarpetConf);
     }
 
+    private final Map<Extension, List<EventListener<?>>> lifecycleListeners = new java.util.IdentityHashMap<>();
+    private final Set<String> activeIds = new LinkedHashSet<>();
+    private final Map<Extension, List<Runnable>> registrations = new java.util.IdentityHashMap<>();
+
     public boolean loadExtension(Extension extension, ExtensionMetadata metadata) throws Exception {
+        if (registrations.containsKey(extension)) throw new IllegalStateException("Extension already loaded");
+        for (String required : metadata.capabilities().required()) {
+            if (!capabilityNames.contains(required)) {
+                throw new IllegalStateException("Extension " + metadata.id() + " requires unsupported capability " + required);
+            }
+        }
         List<Runnable> undoStack = new ArrayList<>();
         Path extDataDir = tempRoot.resolve("data").resolve(metadata.id());
         Files.createDirectories(extDataDir);
 
-        ExtensionContext ctx = createContext(metadata, extDataDir, undoStack);
+        Set<String> existingRules = new LinkedHashSet<>(rules.keySet());
+        ExtensionContext ctx = createContext(extension, metadata, extDataDir, undoStack);
+        if (!activeIds.add(metadata.id())) throw new IllegalStateException("Duplicate extension id: " + metadata.id());
+        undoStack.add(() -> activeIds.remove(metadata.id()));
+        lifecycleListeners.put(extension, new ArrayList<>());
+        undoStack.add(() -> lifecycleListeners.remove(extension));
+        registrations.put(extension, undoStack);
+        boolean loaded = false;
         try {
             extension.onInitialize(ctx);
-        } catch (Throwable t) {
-            for (int i = undoStack.size() - 1; i >= 0; i--) {
-                undoStack.get(i).run();
-            }
-            if (t instanceof Exception) throw (Exception) t;
-            throw new RuntimeException(t);
+            notifyLoaded(extension, existingRules);
+            loaded = true;
+            return true;
+        } finally {
+            if (!loaded) unregister(extension);
         }
+    }
 
+    private void notifyLoaded(Extension extension, Set<String> existingRules) {
         // Apply saved carpet.conf values
         for (Map.Entry<String, String> e : savedCarpetConf.entrySet()) {
-            setRule(e.getKey(), e.getValue(), true);
+            if (!existingRules.contains(e.getKey().toLowerCase(Locale.ENGLISH))) {
+                setRule(e.getKey(), e.getValue(), true, false);
+            }
         }
         extension.onRulesApplied(snapshot());
         extension.onServerLoaded(new ServerContext() {
-            @Override public String serverModName() { return "Kisde-Carpet"; }
+            @Override public String serverModName() { return modName; }
             @Override public String minecraftVersion() { return "1.12.2"; }
-            @Override public String adapterId() { return "kisde-carpet-1.12.2"; }
+            @Override public String adapterId() { return providerId; }
             @Override public int onlinePlayerCount() { return onlinePlayers.size(); }
         });
+        dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SERVER_LOADED), lifecycleListeners.get(extension));
         extension.onWorldsLoaded(new WorldContext() {
             @Override public String levelName() { return "world"; }
             @Override public Path worldDirectory() { return worldDir; }
             @Override public int dimensionCount() { return 3; }
         });
-        return true;
+        dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.WORLDS_LOADED), lifecycleListeners.get(extension));
+    }
+
+    private void unregister(Extension extension) {
+        List<Runnable> undo = registrations.remove(extension);
+        if (undo == null) return;
+        for (int i = undo.size() - 1; i >= 0; i--) undo.get(i).run();
+        undo.clear();
     }
 
     public void shutdownExtension(Extension extension) {
-        extension.onShutdown(() -> "test-shutdown");
+        if (!registrations.containsKey(extension)) return;
+        try {
+            dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SHUTTING_DOWN), lifecycleListeners.get(extension));
+            extension.onShutdown(() -> "test-shutdown");
+        } finally {
+            unregister(extension);
+        }
     }
 
     public boolean setRule(String ruleName, String value) {
-        return setRule(ruleName, value, false);
+        return setRule(ruleName, value, false, false);
     }
 
     public boolean setRuleDefault(String ruleName, String value) {
-        if (!setRule(ruleName, value, false)) {
+        if (!setRule(ruleName, value, false, true)) {
             return false;
         }
         savedCarpetConf.put(actualRuleName(ruleName), getRule(ruleName));
@@ -164,29 +208,41 @@ public final class MockServerHarness {
     public boolean removeRuleDefault(String ruleName) {
         RuleEntry<?> entry = rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (entry == null) return false;
+        if (!setRule(ruleName, RuleDefinition.formatValue(entry.def.defaultValue()), false, false)) return false;
         savedCarpetConf.remove(entry.def.name());
-        return setRule(ruleName, String.valueOf(entry.def.defaultValue()), false);
+        return true;
     }
 
     @SuppressWarnings("unchecked")
-    private boolean setRule(String ruleName, String value, boolean fromConfig) {
+    private boolean setRule(String ruleName, String value, boolean fromConfig, boolean persist) {
         RuleEntry<Object> entry = (RuleEntry<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (entry == null) return false;
-        Object parsed = parseValue(entry.def.type(), value);
-        if (parsed == null) return false;
+        Object parsed = RuleDefinition.parseValue(entry.def.type(), value);
+        if (parsed == null || (persist && !RuleDefinition.canPersistValue(RuleDefinition.formatValue(parsed)))) return false;
         RuleChangeContext changeCtx = new RuleChangeContext() {
             @Override public String ruleName() { return entry.def.name(); }
             @Override public String rawValue() { return value; }
             @Override public boolean fromConfig() { return fromConfig; }
         };
         if (entry.def.validator() != null) {
-            ValidationResult res = entry.def.validator().validate(changeCtx, parsed);
-            if (res == null || !res.isValid()) return false;
+            try {
+                ValidationResult res = entry.def.validator().validate(changeCtx, parsed);
+                if (res == null || !res.isValid()) return false;
+            } catch (Throwable failure) {
+                Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING,
+                        "Validator failed for " + ruleName, failure);
+                return false;
+            }
         }
         Object old = entry.value;
         entry.value = parsed;
         for (RuleChangeListener<Object> l : entry.listeners) {
-            l.onChanged(changeCtx, old, parsed);
+            try {
+                l.onChanged(changeCtx, old, parsed);
+            } catch (Throwable failure) {
+                Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING,
+                        "Rule listener failed for " + ruleName, failure);
+            }
         }
         return true;
     }
@@ -197,7 +253,7 @@ public final class MockServerHarness {
 
     public String getRule(String name) {
         RuleEntry<?> e = rules.get(name.toLowerCase(Locale.ENGLISH));
-        return e == null ? "false" : String.valueOf(e.value);
+        return e == null ? "false" : RuleDefinition.formatValue(e.value);
     }
 
     public String actualRuleName(String name) {
@@ -217,29 +273,43 @@ public final class MockServerHarness {
         if (spec == null) {
             throw new IllegalArgumentException("Unknown command: " + cmdName);
         }
-        if (spec.requiredOpLevel() > 0 && !sender.hasPermission(spec.requiredOpLevel(), spec.name())) {
-            throw new SecurityException("Permission denied for /" + spec.name());
-        }
-        if (spec.permissionRule() != null && !checkRulePermission(spec.permissionRule(), sender, spec.name())) {
-            throw new SecurityException("Command disabled by Carpet rule " + spec.permissionRule());
-        }
+        String denial = permissionDenial(spec, sender);
+        if (denial != null) throw new SecurityException(denial);
         String[] args = new String[Math.max(0, parts.length - 1)];
         if (args.length > 0) System.arraycopy(parts, 1, args, 0, args.length);
         spec.executor().execute(buildCommandContext(sender, spec.name(), args));
     }
 
+    private String permissionDenial(CommandSpec spec, CommandSender sender) {
+        if (spec.requiredOpLevel() > 0 && (sender == null || !sender.hasPermission(spec.requiredOpLevel(), spec.name()))) {
+            return "Permission denied for /" + spec.name();
+        }
+        if (spec.permissionRule() != null && !checkRulePermission(spec.permissionRule(), sender, spec.name())) {
+            return "Command disabled by Carpet rule " + spec.permissionRule();
+        }
+        return null;
+    }
+
     public List<String> completeCommand(CommandSender sender, String cmdName, String... args) {
         CommandSpec spec = commands.get(cmdName.toLowerCase(Locale.ENGLISH));
-        if (spec == null) return Collections.emptyList();
+        if (spec == null || permissionDenial(spec, sender) != null) return Collections.emptyList();
         return spec.completer().complete(buildCommandContext(sender, spec.name(), args));
     }
 
-    @SuppressWarnings("unchecked")
     public <T> void fireEvent(T event) {
-        List<EventListener<?>> list = listeners.get(event.getClass());
+        dispatch(event, listeners.get(event.getClass()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> void dispatch(T event, List<EventListener<?>> list) {
         if (list == null) return;
         for (EventListener<?> listener : new ArrayList<>(list)) {
-            ((EventListener<T>) listener).onEvent(event);
+            try {
+                ((EventListener<T>) listener).onEvent(event);
+            } catch (Throwable failure) {
+                Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING,
+                        "Listener failed for " + event.getClass().getName(), failure);
+            }
         }
     }
 
@@ -254,18 +324,18 @@ public final class MockServerHarness {
         String val = getRule(ruleName);
         if ("true".equalsIgnoreCase(val) || "0".equals(val)) return true;
         if ("false".equalsIgnoreCase(val)) return false;
-        if ("ops".equalsIgnoreCase(val)) return sender.hasPermission(2, cmdName);
-        if (val.matches("[0-4]")) return sender.hasPermission(Integer.parseInt(val), cmdName);
+        if ("ops".equalsIgnoreCase(val)) return sender != null && sender.hasPermission(2, cmdName);
+        if (val.matches("[0-4]")) return sender != null && sender.hasPermission(Integer.parseInt(val), cmdName);
         return false;
     }
 
     private RuleSnapshot snapshot() {
-        Map<String, String> snap = new LinkedHashMap<>();
+        Map<String, String> snap = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (RuleEntry<?> e : rules.values()) {
-            snap.put(e.def.name(), String.valueOf(e.value));
+            snap.put(e.def.name(), RuleDefinition.formatValue(e.value));
         }
         return new RuleSnapshot() {
-            @Override public String get(String ruleName) { return getRule(ruleName); }
+            @Override public String get(String ruleName) { return snap.getOrDefault(ruleName, "false"); }
             @Override public Map<String, String> allValues() { return Collections.unmodifiableMap(snap); }
         };
     }
@@ -286,8 +356,10 @@ public final class MockServerHarness {
         return new ServerExecutor() {
             @Override public boolean isMainThread() { return true; }
             @Override public Future<?> runOnMainThread(Runnable task) {
-                task.run();
-                return CompletableFuture.completedFuture(null);
+                return callOnMainThread(() -> {
+                    task.run();
+                    return null;
+                });
             }
             @Override public <V> Future<V> callOnMainThread(Callable<V> task) {
                 try {
@@ -313,11 +385,15 @@ public final class MockServerHarness {
         };
     }
 
-    private ExtensionContext createContext(ExtensionMetadata meta, Path extDataDir, List<Runnable> undo) {
+    private ExtensionContext createContext(Extension extension, ExtensionMetadata meta, Path extDataDir, List<Runnable> undo) {
+        Runnable ensureActive = () -> {
+            if (registrations.get(extension) != undo) throw new IllegalStateException("Inactive extension: " + meta.id());
+        };
         Logger log = Logger.getLogger("mccextensions.test." + meta.id());
         RuleRegistry ruleRegistry = new RuleRegistry() {
             @Override
             public <T> RuleHandle<T> register(RuleDefinition<T> definition) {
+                ensureActive.run();
                 String key = definition.name().toLowerCase(Locale.ENGLISH);
                 if (rules.containsKey(key)) {
                     throw new IllegalStateException("Duplicate rule: " + definition.name());
@@ -332,9 +408,15 @@ public final class MockServerHarness {
         };
 
         CommandRegistry cmdRegistry = spec -> {
+            ensureActive.run();
             String key = spec.name().toLowerCase(Locale.ENGLISH);
             if (commands.containsKey(key)) {
                 throw new IllegalStateException("Duplicate command: " + spec.name());
+            }
+            for (String alias : spec.aliases()) {
+                if (commands.containsKey(alias.toLowerCase(Locale.ENGLISH))) {
+                    throw new IllegalStateException("Duplicate command alias: " + alias);
+                }
             }
             commands.put(key, spec);
             undo.add(() -> commands.remove(key));
@@ -348,9 +430,16 @@ public final class MockServerHarness {
         EventBus eventBus = new EventBus() {
             @Override
             public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
+                ensureActive.run();
                 List<EventListener<?>> list = listeners.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
-                list.add(listener);
-                Subscription sub = () -> list.remove(listener);
+                EventListener<T> registration = listener::onEvent;
+                list.add(registration);
+                List<EventListener<?>> lifecycle = lifecycleListeners.get(extension);
+                if (ServerLifecycleEvent.class.equals(eventType)) lifecycle.add(registration);
+                Subscription sub = () -> {
+                    list.remove(registration);
+                    if (ServerLifecycleEvent.class.equals(eventType)) lifecycle.remove(registration);
+                };
                 undo.add(sub::unsubscribe);
                 return sub;
             }
@@ -358,14 +447,18 @@ public final class MockServerHarness {
 
         Scheduler scheduler = new Scheduler() {
             @Override public TaskHandle runAsync(Runnable task) {
+                ensureActive.run();
                 task.run();
                 return new DummyTaskHandle();
             }
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
+                ensureActive.run();
                 task.run();
                 return new DummyTaskHandle();
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
+                ensureActive.run();
+                if (periodTicks <= 0) throw new IllegalArgumentException("periodTicks must be > 0");
                 return new DummyTaskHandle();
             }
         };
@@ -374,8 +467,12 @@ public final class MockServerHarness {
 
         LifecycleService lifecycleService = new LifecycleService() {
             @Override public boolean isManagedByExternalSupervisor() { return managedByExternal; }
-            @Override public void requestShutdown() { shutdownRequested = true; }
+            @Override public void requestShutdown() {
+                ensureActive.run();
+                shutdownRequested = true;
+            }
             @Override public void requestStagedRestore(Path backupArchive, String worldFolderName, boolean createPreRestoreBackup) {
+                ensureActive.run();
                 if (managedByExternal) {
                     throw new IllegalStateException("Staged restore is disabled under external supervisor (MCDR)");
                 }
@@ -410,29 +507,6 @@ public final class MockServerHarness {
         };
     }
 
-    @SuppressWarnings("unchecked")
-    private static Object parseValue(Class<?> type, String raw) {
-        if (type == Boolean.class) {
-            if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
-            if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
-            return null;
-        }
-        if (type == Integer.class) {
-            try { return Integer.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == Double.class) {
-            try { return Double.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == String.class) return raw;
-        if (type.isEnum()) {
-            for (Enum<?> e : ((Class<? extends Enum<?>>) type).getEnumConstants()) {
-                if (e.name().equalsIgnoreCase(raw)) return e;
-            }
-            return null;
-        }
-        return null;
-    }
-
     private static final class DummyTaskHandle implements Scheduler.TaskHandle {
         private boolean cancelled;
         @Override public void cancel() { cancelled = true; }
@@ -452,13 +526,14 @@ public final class MockServerHarness {
         @Override public String name() { return def.name(); }
         @Override public Class<T> type() { return def.type(); }
         @Override public T get() { return value; }
-        @Override public String getAsString() { return String.valueOf(value); }
+        @Override public String getAsString() { return RuleDefinition.formatValue(value); }
         @Override public T getDefault() { return def.defaultValue(); }
-        @Override public String getDefaultAsString() { return String.valueOf(def.defaultValue()); }
-        @Override public boolean isDefault() { return getAsString().equalsIgnoreCase(getDefaultAsString()); }
+        @Override public String getDefaultAsString() { return RuleDefinition.formatValue(def.defaultValue()); }
+        @Override public boolean isDefault() { return get().equals(getDefault()); }
         @Override public Subscription onChange(RuleChangeListener<T> listener) {
-            listeners.add(listener);
-            return () -> listeners.remove(listener);
+            RuleChangeListener<T> registration = listener::onChanged;
+            listeners.add(registration);
+            return () -> listeners.remove(registration);
         }
     }
 }

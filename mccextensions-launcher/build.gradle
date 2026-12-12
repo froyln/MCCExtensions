@@ -5,19 +5,15 @@ plugins {
 
 dependencies {
     implementation project(':mccextensions-api')
-    implementation project(':mccextensions-adapter-kisde-1.12.2')
     implementation 'org.yaml:snakeyaml:2.2'
     implementation 'com.google.code.gson:gson:2.10.1'
-    implementation 'org.ow2.asm:asm:9.7.1'
-    implementation 'org.ow2.asm:asm-tree:9.7.1'
 }
 
-def stageBundledJars = tasks.register('stageBundledJars', Copy) {
+def stageBundledJars = tasks.register('stageBundledJars', Sync) {
     dependsOn(
         ':mccextensions-api:jar',
         ':mccextensions-runtime:shadowJar',
-        ':mccextensions-agent:shadowJar',
-        ':mccextensions-adapter-kisde-1.12.2:shadowJar'
+        ':mccextensions-agent:shadowJar'
     )
     into layout.buildDirectory.dir('generated-resources/mccextensions-bundle')
     from(project(':mccextensions-api').tasks.named('jar')) {
@@ -31,10 +27,6 @@ def stageBundledJars = tasks.register('stageBundledJars', Copy) {
     from(project(':mccextensions-agent').tasks.named('shadowJar')) {
         into 'runtime'
         rename { 'mccextensions-agent.jar.bin' }
-    }
-    from(project(':mccextensions-adapter-kisde-1.12.2').tasks.named('shadowJar')) {
-        into 'adapters'
-        rename { 'adapter-kisde-carpet-1.12.2.jar.bin' }
     }
 }
 
@@ -51,10 +43,10 @@ jar {
 }
 
 shadowJar {
+    exclude 'META-INF/versions/**'
     archiveBaseName.set('mccextensions')
     archiveVersion.set('')
     archiveClassifier.set('')
-    relocate 'org.objectweb.asm', 'mccextensions.shaded.org.objectweb.asm'
     manifest {
         attributes('Main-Class': 'dev.mccextensions.launcher.Main')
     }

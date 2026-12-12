@@ -56,16 +56,21 @@ public final class CommandSpec {
         private Executor executor;
         private Completer completer = ctx -> Collections.emptyList();
 
-        private Builder(String name) {
-            if (name == null || name.trim().isEmpty() || name.contains(" ")) {
+        private static void validateToken(String name) {
+            if (name == null || name.trim().isEmpty() || name.chars().anyMatch(Character::isWhitespace)) {
                 throw new IllegalArgumentException("Invalid command name: '" + name + "'");
             }
-            this.name = name.trim();
+        }
+
+        private Builder(String name) {
+            validateToken(name);
+            this.name = name;
             this.usage = "/" + this.name;
         }
 
         public Builder aliases(String... aliases) {
             if (aliases != null) {
+                for (String alias : aliases) validateToken(alias);
                 this.aliases.addAll(Arrays.asList(aliases));
             }
             return this;

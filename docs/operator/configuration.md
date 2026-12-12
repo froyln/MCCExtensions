@@ -9,7 +9,7 @@ schemaVersion: 1
 
 server:
   directory: "../server"              # Relative to mccextensions/ or absolute path
-  jar: "server.jar"      # Relative to server.directory or absolute path
+  jar: "server.jar"                   # Relative to server.directory or absolute path
   args: ["nogui"]                     # Passed verbatim after -jar <jar>
 
 jvm:
@@ -19,10 +19,10 @@ jvm:
   extraArgs: []                       # Additional JVM options (GC flags, encoding, JDWP)
 
 adapter:
-  id: "auto"                          # "auto" or explicit adapter id
+  id: "auto"                          # "auto" or an installed adapter ID
   strictVerification: true            # Abort (exit 3) if any mandatory transform anchor fails
   verifyBytecode: false               # Run ASM structural + BasicVerifier check on transformed classes
-  syncExtensionRulesToClient: true    # Include extension rules in CarpetClient GUI_ALL_DATA sync
+  syncExtensionRulesToClient: true    # Sync extension rules when supported by the adapter
 
 extensions:
   directory: "extensions"             # Relative to mccextensions/ or absolute
@@ -31,8 +31,7 @@ extensions:
   allowUnsafeServerInternals: false   # Must stay false unless explicitly opting into unsafe extensions
 
 features:
-  builtIn:
-    rng: "enabled"                    # "enabled" | "disabled" | "delegated"
+  builtIn: {}                       # Options depend on the active adapter
 
 lifecycle:
   managedMode: "auto"                 # "auto" | "standalone" | "external-supervisor"

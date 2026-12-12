@@ -37,6 +37,7 @@ public final class Java8Locator {
             if (candidate.contains("/") || candidate.contains("\\")) {
                 Path p = Paths.get(candidate);
                 if (!Files.isExecutable(p)) continue;
+                candidate = p.toAbsolutePath().toString();
             }
             String version = detectVersion(candidate);
             if (version == null) continue;
@@ -47,7 +48,7 @@ public final class Java8Locator {
         }
 
         throw new IllegalStateException(
-                "Java 8 is required to run Kisde-Carpet 1.12.2, but no Java 8 binary was found.\n"
+                "No Java 8 binary was found for the managed server JVM.\n"
                         + "Set jvm.javaExecutable in config.yml (e.g. /usr/lib/jvm/java-8-openjdk/bin/java).\n"
                         + (diagnostics.length() > 0 ? "Detected non-Java-8 candidates:\n" + diagnostics : ""));
     }

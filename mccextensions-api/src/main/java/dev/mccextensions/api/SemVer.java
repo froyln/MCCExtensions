@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 public final class SemVer implements Comparable<SemVer> {
     private static final Pattern VERSION_PATTERN = Pattern.compile(
-            "^(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?(?:\\+([0-9A-Za-z.-]+))?$"
+            "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?(?:\\+([0-9A-Za-z.-]+))?$"
     );
 
     private final int major;
@@ -19,11 +19,22 @@ public final class SemVer implements Comparable<SemVer> {
         if (major < 0 || minor < 0 || patch < 0) {
             throw new IllegalArgumentException("Version components must be non-negative");
         }
+        validateIdentifiers(preRelease, true);
+        validateIdentifiers(buildMetadata, false);
         this.major = major;
         this.minor = minor;
         this.patch = patch;
         this.preRelease = preRelease == null || preRelease.isEmpty() ? null : preRelease;
         this.buildMetadata = buildMetadata == null || buildMetadata.isEmpty() ? null : buildMetadata;
+    }
+
+    private static void validateIdentifiers(String value, boolean prerelease) {
+        if (value == null || value.isEmpty()) return;
+        for (String id : value.split("\\.", -1)) {
+            if (!id.matches("[0-9A-Za-z-]+") || (prerelease && id.matches("0[0-9]+"))) {
+                throw new IllegalArgumentException("Invalid SemVer identifier in " + value);
+            }
+        }
     }
 
     public static SemVer parse(String raw) {
@@ -50,31 +61,25 @@ public final class SemVer implements Comparable<SemVer> {
     public String preRelease() { return preRelease; }
     public String buildMetadata() { return buildMetadata; }
 
+    static void validateRange(String range) {
+        if (range == null || range.trim().isEmpty()) throw new IllegalArgumentException("Missing version range");
+        new SemVer(0, 0, 0, null, null).satisfies(range);
+    }
+
     public boolean satisfies(String rangeExpr) {
         if (rangeExpr == null || rangeExpr.trim().isEmpty() || "*".equals(rangeExpr.trim())) {
             return true;
         }
-        String[] orGroups = rangeExpr.trim().split("\\|\\|");
-        for (String group : orGroups) {
-            if (satisfiesConjunction(group.trim())) {
-                return true;
+        boolean matches = false;
+        for (String group : rangeExpr.trim().split("\\|\\|", -1)) {
+            if (group.trim().isEmpty()) throw new IllegalArgumentException("Empty alternative in " + rangeExpr);
+            boolean all = true;
+            for (String token : group.trim().split("\\s+")) {
+                all &= satisfiesToken(token);
             }
+            matches |= all;
         }
-        return false;
-    }
-
-    private boolean satisfiesConjunction(String expr) {
-        if (expr.isEmpty() || "*".equals(expr)) {
-            return true;
-        }
-        String[] tokens = expr.split("\\s+");
-        for (String token : tokens) {
-            if (token.isEmpty()) continue;
-            if (!satisfiesToken(token)) {
-                return false;
-            }
-        }
-        return true;
+        return matches;
     }
 
     private boolean satisfiesToken(String token) {
@@ -86,20 +91,13 @@ public final class SemVer implements Comparable<SemVer> {
             if (this.compareTo(base) < 0) {
                 return false;
             }
-            SemVer upper;
-            if (base.major > 0) {
-                upper = new SemVer(base.major + 1, 0, 0, null, null);
-            } else if (base.minor > 0) {
-                upper = new SemVer(0, base.minor + 1, 0, null, null);
-            } else {
-                upper = new SemVer(0, 0, base.patch + 1, null, null);
-            }
-            return this.compareTo(upper) < 0;
+            if (base.major > 0) return major == base.major;
+            if (base.minor > 0) return major == 0 && minor == base.minor;
+            return major == 0 && minor == 0 && patch == base.patch;
         }
         if (token.startsWith("~")) {
             SemVer base = parse(token.substring(1));
-            SemVer upper = new SemVer(base.major, base.minor + 1, 0, null, null);
-            return this.compareTo(base) >= 0 && this.compareTo(upper) < 0;
+            return compareTo(base) >= 0 && major == base.major && minor == base.minor;
         }
         if (token.startsWith(">=")) {
             return this.compareTo(parse(token.substring(2))) >= 0;
@@ -130,7 +128,19 @@ public final class SemVer implements Comparable<SemVer> {
         if (this.preRelease == null && o.preRelease == null) return 0;
         if (this.preRelease == null) return 1;
         if (o.preRelease == null) return -1;
-        return this.preRelease.compareTo(o.preRelease);
+        String[] left = preRelease.split("\\.");
+        String[] right = o.preRelease.split("\\.");
+        for (int i = 0; i < Math.min(left.length, right.length); i++) {
+            boolean a = left[i].matches("[0-9]+");
+            boolean b = right[i].matches("[0-9]+");
+            if (a != b) return a ? -1 : 1;
+            if (a && left[i].length() != right[i].length()) {
+                return Integer.compare(left[i].length(), right[i].length());
+            }
+            c = left[i].compareTo(right[i]);
+            if (c != 0) return c;
+        }
+        return Integer.compare(left.length, right.length);
     }
 
     @Override

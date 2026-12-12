@@ -6,6 +6,9 @@ import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Type;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.StandardOpenOption;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +34,29 @@ public final class StagedRestoreExecutor {
     }
 
     public static boolean applyPendingRestore(Path homeDir, Path serverDir) throws IOException {
+        if (!hasPendingRestore(serverDir)) return false;
+        try (FileChannel home = lock(homeDir.resolve("cache/server.lock"));
+             FileChannel server = lock(serverDir.resolve(".mccextensions.lock"))) {
+            return applyWhileLocked(homeDir, serverDir);
+        }
+    }
+
+    static FileChannel lock(Path file) throws IOException {
+        Files.createDirectories(file.getParent());
+        FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        try {
+            if (channel.tryLock() != null) return channel;
+        } catch (OverlappingFileLockException ignored) {
+            // Another supervisor in this JVM already owns the lock.
+        } catch (IOException | RuntimeException failure) {
+            channel.close();
+            throw failure;
+        }
+        channel.close();
+        throw new IOException("Server already in use: " + file);
+    }
+
+    static boolean applyWhileLocked(Path homeDir, Path serverDir) throws IOException {
         Path manifestPath = serverDir.resolve(MANIFEST_FILE);
         if (!Files.isRegularFile(manifestPath)) {
             return false;
@@ -38,14 +64,22 @@ public final class StagedRestoreExecutor {
         Type t = new TypeToken<Map<String, Object>>() {}.getType();
         Map<String, Object> manifest = new Gson().fromJson(
                 new String(Files.readAllBytes(manifestPath), StandardCharsets.UTF_8), t);
-        if (manifest == null || manifest.get("backupArchive") == null) {
-            Files.deleteIfExists(manifestPath);
-            return false;
+        if (manifest == null || !(manifest.get("backupArchive") instanceof String)
+                || ((String) manifest.get("backupArchive")).trim().isEmpty()) {
+            throw new IOException("Missing or invalid backupArchive in " + manifestPath);
         }
 
         Path archive = Paths.get(String.valueOf(manifest.get("backupArchive")));
-        String worldName = manifest.get("worldFolderName") == null ? "world" : String.valueOf(manifest.get("worldFolderName"));
-        boolean preBackup = manifest.get("createPreRestoreBackup") == null || Boolean.TRUE.equals(manifest.get("createPreRestoreBackup"));
+        Object folder = manifest.getOrDefault("worldFolderName", "world");
+        if (!(folder instanceof String) || ((String) folder).trim().isEmpty()) {
+            throw new IOException("worldFolderName must be a nonblank string");
+        }
+        String worldName = (String) folder;
+        Object backupFlag = manifest.getOrDefault("createPreRestoreBackup", Boolean.TRUE);
+        if (!(backupFlag instanceof Boolean)) {
+            throw new IOException("createPreRestoreBackup must be a boolean");
+        }
+        boolean preBackup = (Boolean) backupFlag;
 
         if (!Files.isRegularFile(archive)) {
             throw new IOException("Staged backup archive does not exist: " + archive);
@@ -56,17 +90,23 @@ public final class StagedRestoreExecutor {
             throw new SecurityException("Invalid worldFolderName escaping server directory: " + worldName);
         }
 
+        if (Files.exists(worldDir, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                && !Files.isDirectory(worldDir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Restore destination is not a world directory: " + worldDir);
+        }
         Files.createDirectories(worldDir.getParent());
         Path staged = Files.createTempDirectory(worldDir.getParent(), ".restore-");
         try {
             extractZipSafe(archive, staged);
-            if (!Files.isRegularFile(staged.resolve("level.dat")) || Files.size(staged.resolve("level.dat")) == 0) {
-                throw new IOException("Backup lacks a nonempty level.dat");
-            }
+            LevelData.validate(staged.resolve("level.dat"));
             Path previous = null;
             if (Files.exists(worldDir)) {
                 Path parent = preBackup ? homeDir.resolve("rollback") : worldDir.getParent();
                 Files.createDirectories(parent);
+                if (preBackup && !Files.getFileStore(parent).equals(Files.getFileStore(worldDir.getParent()))) {
+                    parent = Files.createDirectories(worldDir.getParent().resolve(".mccextensions-rollback"));
+                    System.err.println("[MCCExtensions] Keeping rollback on the world filesystem in " + parent);
+                }
                 previous = parent.resolve("pre-restore-" + Instant.now().toEpochMilli());
                 Files.move(worldDir, previous);
             }

@@ -21,6 +21,8 @@ import java.util.UUID;
 public final class RuntimeBridge {
     private static final ThreadLocal<String> ACTIVE_BROADCAST_ORIGIN = new ThreadLocal<>();
 
+    private static final ThreadLocal<Boolean> APPLYING_CONFIG = new ThreadLocal<>();
+
     private RuntimeBridge() {}
 
     public static void setActiveBroadcastOrigin(String origin) {
@@ -36,9 +38,11 @@ public final class RuntimeBridge {
     public static void onBeforeApplyCarpetConf(Object minecraftServer) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
         if (rt != null) rt.onBeforeApplyCarpetConf(minecraftServer);
+        APPLYING_CONFIG.set(true);
     }
 
     public static void onAfterApplyCarpetConf() {
+        APPLYING_CONFIG.remove();
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
         if (rt != null) rt.onAfterApplyCarpetConf();
     }
@@ -103,14 +107,6 @@ public final class RuntimeBridge {
         return rt == null ? 0 : rt.recordedExitCode();
     }
 
-    // ===== Built-in Feature Flags =====
-
-    public static boolean isBuiltInRngEnabled() {
-        MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        if (rt == null) return true;
-        return "enabled".equalsIgnoreCase(rt.adapterConfig().featureFlag("builtIn.rng", "enabled"));
-    }
-
     // ===== CarpetSettings Delegation Hooks =====
 
     public static boolean isRuleSuppressed(String ruleName) {
@@ -167,7 +163,7 @@ public final class RuntimeBridge {
 
     public static boolean setExtensionRule(String ruleName, String value) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        return rt != null && rt.rules().set(ruleName, value, false);
+        return rt != null && rt.rules().set(ruleName, value, Boolean.TRUE.equals(APPLYING_CONFIG.get()));
     }
 
     public static String[] mergeFindAll(String[] builtInResult, String filter) {
@@ -278,24 +274,38 @@ public final class RuntimeBridge {
         }
     }
 
-    public static void writeConfPermarule(String actualRuleName, String value) {
+    public static boolean setExtensionDefault(String name, String value) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        if (rt == null || rt.bridge() == null) return;
+        return rt != null && rt.rules().set(name, value, false, RuntimeBridge::writeConfPermarule);
+    }
+
+    public static boolean writeConfPermarule(String actualRuleName, String value) {
+        MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
+        if (rt == null || rt.bridge() == null) return false;
         try {
-            rt.confStore().setEntry(rt.bridge().carpetConfPath(), actualRuleName, value);
+            return rt.confStore().setEntry(rt.bridge().carpetConfPath(), actualRuleName, value);
         } catch (IOException e) {
             System.err.println("[MCCExtensions] Failed updating carpet.conf: " + e);
         }
+        return false;
     }
 
-    public static void removeConfPermarule(String ruleName) {
+    public static boolean removeExtensionDefault(String name) {
         MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-        if (rt == null || rt.bridge() == null) return;
+        if (rt == null) return false;
+        ExtensionRuleRegistry rules = rt.rules();
+        return rules.set(name, rules.getDefault(name, false), false, (key, value) -> removeConfPermarule(key));
+    }
+
+    public static boolean removeConfPermarule(String ruleName) {
+        MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
+        if (rt == null || rt.bridge() == null) return false;
         try {
-            rt.confStore().removeEntry(rt.bridge().carpetConfPath(), ruleName);
+            return rt.confStore().removeEntry(rt.bridge().carpetConfPath(), ruleName);
         } catch (IOException e) {
             System.err.println("[MCCExtensions] Failed removing entry from carpet.conf: " + e);
         }
+        return false;
     }
 
     public static String[] findActiveStartupOverrides(boolean locked, String[] allActiveRuleNames) {

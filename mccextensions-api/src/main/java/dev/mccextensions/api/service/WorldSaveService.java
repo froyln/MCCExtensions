@@ -1,6 +1,7 @@
 package dev.mccextensions.api.service;
 
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 
 public interface WorldSaveService {
     @FunctionalInterface
@@ -14,4 +15,12 @@ public interface WorldSaveService {
      * saving flags back on the main thread.
      */
     void withConsistentSnapshot(SnapshotAction offThreadAction) throws Exception;
+
+    /**
+     * Captures an isolated copy before returning, then processes it after saving resumes.
+     * The directory is valid only during the callback. Do not wait on the server thread.
+     */
+    default CompletableFuture<Void> withConsistentSnapshotAsync(SnapshotAction action) {
+        return SnapshotCopy.process(this, action);
+    }
 }

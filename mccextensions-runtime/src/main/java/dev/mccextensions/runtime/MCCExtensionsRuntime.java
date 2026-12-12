@@ -94,10 +94,6 @@ public final class MCCExtensionsRuntime {
         this.adapterConfig = adapterConfig;
         this.transformAuditVerifier = transformAuditVerifier;
         this.ruleRegistry.setGlobalClientSync(adapterConfig.syncExtensionRulesToClient());
-        String rngMode = adapterConfig.featureFlag("builtIn.rng", "enabled");
-        if (!"enabled".equalsIgnoreCase(rngMode)) {
-            this.ruleRegistry.suppressBuiltIn("commandRNG", "netherRNG", "endRNG");
-        }
     }
 
     public static void install(MCCExtensionsRuntime runtime) {
@@ -189,7 +185,9 @@ public final class MCCExtensionsRuntime {
             }
 
             Map<String, ExtensionClassLoader> depExports = new LinkedHashMap<>();
-            for (String depId : meta.dependencies().required().keySet()) {
+            Set<String> providers = new LinkedHashSet<>(meta.dependencies().required().keySet());
+            providers.addAll(meta.dependencies().optional().keySet());
+            for (String depId : providers) {
                 ExtensionClassLoader depLoader = loadersById.get(depId);
                 if (depLoader != null) {
                     for (ExtensionDiscovery.DiscoveredExtension candidate : ordered) {
@@ -322,6 +320,7 @@ public final class MCCExtensionsRuntime {
             return;
         }
         eventBus.post(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SHUTTING_DOWN));
+        eventBus.close();
         ShutdownContext ctx = () -> reason == null ? "server-stop" : reason;
         for (int i = loadedExtensions.size() - 1; i >= 0; i--) {
             LoadedExtension ext = loadedExtensions.get(i);
@@ -347,9 +346,12 @@ public final class MCCExtensionsRuntime {
         RuleRegistry scopedRules = new RuleRegistry() {
             @Override
             public <T> RuleHandle<T> register(RuleDefinition<T> definition) {
-                RuleHandle<T> handle = ruleRegistry.register(meta.id(), definition);
-                tx.recordUndo(() -> ruleRegistry.unregister(definition.name()));
-                return handle;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    RuleHandle<T> handle = ruleRegistry.register(meta.id(), definition);
+                    tx.recordUndo(() -> ruleRegistry.unregister(definition.name()));
+                    return handle;
+                }
             }
             @Override public boolean hasRule(String ruleName) { return ruleRegistry.hasExtensionRule(ruleName); }
             @Override public String getValue(String ruleName) {
@@ -359,34 +361,49 @@ public final class MCCExtensionsRuntime {
         };
 
         CommandRegistry scopedCommands = spec -> {
-            Runnable undo = bridge.registerCommand(spec);
-            tx.recordUndo(undo);
+            synchronized (tx) {
+                tx.ensureActive();
+                Runnable undo = bridge.registerCommand(spec);
+                tx.recordUndo(undo);
+            }
         };
 
         EventBus scopedEvents = new EventBus() {
             @Override
             public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
-                Subscription sub = eventBus.subscribe(eventType, listener);
-                tx.recordUndo(sub::unsubscribe);
-                return sub;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    Subscription sub = eventBus.subscribe(eventType, listener);
+                    tx.recordUndo(sub::unsubscribe);
+                    return sub;
+                }
             }
         };
 
         Scheduler scopedScheduler = new Scheduler() {
             @Override public TaskHandle runAsync(Runnable task) {
-                TaskHandle h = scheduler.runAsync(task);
-                tx.recordUndo(h::cancel);
-                return h;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    TaskHandle h = scheduler.runAsync(task);
+                    tx.recordUndo(h::cancel);
+                    return h;
+                }
             }
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
-                TaskHandle h = scheduler.scheduleAsync(task, delayMillis);
-                tx.recordUndo(h::cancel);
-                return h;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    TaskHandle h = scheduler.scheduleAsync(task, delayMillis);
+                    tx.recordUndo(h::cancel);
+                    return h;
+                }
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
-                TaskHandle h = scheduler.scheduleRepeatingTicks(task, initialDelayTicks, periodTicks);
-                tx.recordUndo(h::cancel);
-                return h;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    TaskHandle h = scheduler.scheduleRepeatingTicks(task, initialDelayTicks, periodTicks);
+                    tx.recordUndo(h::cancel);
+                    return h;
+                }
             }
         };
 

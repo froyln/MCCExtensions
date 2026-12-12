@@ -82,10 +82,15 @@ public final class ExtensionRuleRegistry {
         return r == null ? null : r.getAsString();
     }
 
+    private static boolean isLockedCommand(RuleDefinition<?> definition, boolean locked) {
+        return locked && (definition.isCommandPermission()
+                || (definition.type() == Boolean.class && definition.name().regionMatches(true, 0, "command", 0, 7)));
+    }
+
     public String getDefault(String ruleName, boolean carpetLocked) {
         RegisteredRule<?> r = rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (r == null) return null;
-        if (carpetLocked && r.def.name().startsWith("command")) {
+        if (isLockedCommand(r.def, carpetLocked)) {
             return "false";
         }
         return r.getDefaultAsString();
@@ -143,11 +148,16 @@ public final class ExtensionRuleRegistry {
         return r != null && globalClientSync && r.def.syncToCarpetClient();
     }
 
-    @SuppressWarnings("unchecked")
     public boolean set(String ruleName, String rawValue, boolean fromConfig) {
+        return set(ruleName, rawValue, fromConfig, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    boolean set(String ruleName, String rawValue, boolean fromConfig,
+                java.util.function.BiPredicate<String, String> persist) {
         RegisteredRule<Object> r = (RegisteredRule<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (r == null) return false;
-        Object parsed = parseValue(r.def.type(), rawValue);
+        Object parsed = RuleDefinition.parseValue(r.def.type(), rawValue);
         if (parsed == null) return false;
 
         RuleChangeContext ctx = new RuleChangeContext() {
@@ -168,6 +178,7 @@ public final class ExtensionRuleRegistry {
             }
         }
 
+        if (persist != null && !persist.test(r.def.name(), RuleDefinition.formatValue(parsed))) return false;
         Object old = r.value;
         r.value = parsed;
         for (RuleChangeListener<Object> l : r.listeners) {
@@ -186,7 +197,7 @@ public final class ExtensionRuleRegistry {
     public List<String> findNonDefault(boolean carpetLocked) {
         List<String> out = new ArrayList<>();
         for (RegisteredRule<?> r : rules.values()) {
-            if (!r.getAsString().equalsIgnoreCase(getDefault(r.def.name(), carpetLocked))) {
+            if (!r.getAsString().equals(getDefault(r.def.name(), carpetLocked))) {
                 out.add(r.def.name());
             }
         }
@@ -228,7 +239,7 @@ public final class ExtensionRuleRegistry {
     public void resetToBugFixes(boolean carpetLocked) {
         resetToVanilla(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
-            if (r.def.bugFixDefault() != null) {
+            if (r.def.bugFixDefault() != null && !(isLockedCommand(r.def, carpetLocked))) {
                 set(r.def.name(), r.def.bugFixDefault(), false);
             }
         }
@@ -237,7 +248,7 @@ public final class ExtensionRuleRegistry {
     public void resetToCreative(boolean carpetLocked) {
         resetToBugFixes(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
-            if (r.def.creativeDefault() != null) {
+            if (r.def.creativeDefault() != null && !(isLockedCommand(r.def, carpetLocked))) {
                 set(r.def.name(), r.def.creativeDefault(), false);
             }
         }
@@ -246,50 +257,26 @@ public final class ExtensionRuleRegistry {
     public void resetToSurvival(boolean carpetLocked) {
         resetToBugFixes(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
-            if (r.def.survivalDefault() != null) {
+            if (r.def.survivalDefault() != null && !(isLockedCommand(r.def, carpetLocked))) {
                 set(r.def.name(), r.def.survivalDefault(), false);
             }
         }
     }
 
     public RuleSnapshot snapshot() {
-        Map<String, String> snap = new LinkedHashMap<>();
+        Map<String, String> snap = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (RegisteredRule<?> r : rules.values()) {
             snap.put(r.def.name(), r.getAsString());
         }
         return new RuleSnapshot() {
             @Override public String get(String ruleName) {
-                String v = ExtensionRuleRegistry.this.get(ruleName);
+                String v = snap.get(ruleName);
                 return v == null ? "false" : v;
             }
             @Override public Map<String, String> allValues() {
                 return Collections.unmodifiableMap(snap);
             }
         };
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Object parseValue(Class<?> type, String raw) {
-        if (raw == null) return null;
-        if (type == Boolean.class) {
-            if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
-            if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
-            return null;
-        }
-        if (type == Integer.class) {
-            try { return Integer.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == Double.class) {
-            try { return Double.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == String.class) return raw;
-        if (type.isEnum()) {
-            for (Enum<?> e : ((Class<? extends Enum<?>>) type).getEnumConstants()) {
-                if (e.name().equalsIgnoreCase(raw)) return e;
-            }
-            return null;
-        }
-        return null;
     }
 
     private static final class RegisteredRule<T> implements RuleHandle<T> {
@@ -307,13 +294,14 @@ public final class ExtensionRuleRegistry {
         @Override public String name() { return def.name(); }
         @Override public Class<T> type() { return def.type(); }
         @Override public T get() { return value; }
-        @Override public String getAsString() { return String.valueOf(value); }
+        @Override public String getAsString() { return RuleDefinition.formatValue(value); }
         @Override public T getDefault() { return def.defaultValue(); }
-        @Override public String getDefaultAsString() { return String.valueOf(def.defaultValue()); }
-        @Override public boolean isDefault() { return getAsString().equalsIgnoreCase(getDefaultAsString()); }
+        @Override public String getDefaultAsString() { return RuleDefinition.formatValue(def.defaultValue()); }
+        @Override public boolean isDefault() { return get().equals(getDefault()); }
         @Override public Subscription onChange(RuleChangeListener<T> listener) {
-            listeners.add(listener);
-            return () -> listeners.remove(listener);
+            RuleChangeListener<T> registration = listener::onChanged;
+            listeners.add(registration);
+            return () -> listeners.remove(registration);
         }
     }
 }

@@ -4,6 +4,12 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -16,6 +22,92 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 public final class ExtensionMetadata {
+    private static final List<String> FORBIDDEN_PREFIXES = Arrays.asList(
+            "java/", "javax/", "net/minecraft/", "carpet/", "dev/mccextensions/api/",
+            "dev/mccextensions/runtime/", "dev/mccextensions/agent/", "dev/mccextensions/adapter/"
+    );
+
+    public static ExtensionMetadata verifyJar(JarFile jar) throws IOException {
+        ExtensionMetadata metadata = inspectJar(jar);
+        String name = metadata.entrypoint();
+        class EntryLoader extends ClassLoader {
+            EntryLoader() { super(Extension.class.getClassLoader()); }
+
+            @Override protected Class<?> findClass(String binaryName) throws ClassNotFoundException {
+                JarEntry entry = jar.getJarEntry(binaryName.replace('.', '/') + ".class");
+                if (entry == null) throw new ClassNotFoundException(binaryName);
+                try (InputStream in = jar.getInputStream(entry)) {
+                    java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                    return defineClass(binaryName, bytes.toByteArray(), 0, bytes.size());
+                } catch (IOException e) {
+                    throw new ClassNotFoundException(binaryName, e);
+                }
+            }
+        }
+        try {
+            Class<?> type = new EntryLoader().findClass(name);
+            if (!Extension.class.isAssignableFrom(type) || java.lang.reflect.Modifier.isAbstract(type.getModifiers())
+                    || !java.lang.reflect.Modifier.isPublic(type.getModifiers())) {
+                throw new IllegalStateException(name + " must be a public concrete Extension");
+            }
+            type.getConstructor();
+        } catch (NoClassDefFoundError missing) {
+            // External dependency classes are only available at runtime.
+            if (metadata.dependencies().required().isEmpty() && metadata.dependencies().optional().isEmpty()) {
+                throw new IllegalStateException("Missing entrypoint dependency for " + name, missing);
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            throw new IllegalStateException("Cannot load " + name + " with a public no-argument constructor", e);
+        }
+        return metadata;
+    }
+
+    public static ExtensionMetadata inspectJar(JarFile jf) throws IOException {
+        JarEntry descriptor = jf.getJarEntry("mccextension.json");
+        if (descriptor == null) throw new IllegalArgumentException("Missing mccextension.json in " + jf.getName());
+        ExtensionMetadata meta;
+        try (InputStream in = jf.getInputStream(descriptor)) {
+            meta = parse(in);
+        }
+        String expectedEntryPath = meta.entrypoint().replace('.', '/') + ".class";
+        boolean foundEntry = false;
+        Enumeration<JarEntry> entries = jf.entries();
+        while (entries.hasMoreElements()) {
+            JarEntry entry = entries.nextElement();
+            String name = entry.getName();
+            if (!name.endsWith(".class") || "module-info.class".equals(name)) {
+                continue;
+            }
+            if (name.equals(expectedEntryPath)) {
+                foundEntry = true;
+            }
+            for (String forbidden : FORBIDDEN_PREFIXES) {
+                if (name.startsWith(forbidden)) {
+                    throw new IllegalStateException("Extension '" + meta.id()
+                            + "' bundles forbidden package entry: " + name);
+                }
+            }
+            int major;
+            try (DataInputStream in = new DataInputStream(jf.getInputStream(entry))) {
+                if (in.readInt() != 0xCAFEBABE) throw new IOException("Invalid class header: " + name);
+                in.readUnsignedShort();
+                major = in.readUnsignedShort();
+            }
+            if (major > 52) {
+                throw new IllegalStateException("Extension '" + meta.id() + "' class " + name
+                        + " targets classfile major " + major + " (> 52 / Java 8)");
+            }
+        }
+        if (!foundEntry) {
+            throw new IllegalStateException("Extension '" + meta.id()
+                    + "' entrypoint not found in JAR: " + meta.entrypoint());
+        }
+        return meta;
+    }
+
     public static final Pattern ID_PATTERN = Pattern.compile("^[a-z][a-z0-9_-]{1,47}$");
     private static final Gson GSON = new GsonBuilder().create();
 
@@ -34,6 +126,9 @@ public final class ExtensionMetadata {
     private DependenciesSection dependencies = new DependenciesSection();
     private List<String> conflicts = new ArrayList<>();
     private List<String> exclusiveSlots = new ArrayList<>();
+    private static final Pattern PACKAGE_NAME = Pattern.compile(
+            "(?:\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*\\.)*"
+                    + "\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*\\.?");
     private List<String> exports = new ArrayList<>();
 
     public static final class CapabilitiesSection {
@@ -109,16 +204,25 @@ public final class ExtensionMetadata {
         if (apiVersion == null || apiVersion.trim().isEmpty()) {
             throw new IllegalArgumentException("Extension '" + id + "' missing apiVersion");
         }
+        SemVer.validateRange(apiVersion);
         if (javaVersion != 8) {
             throw new IllegalArgumentException("Extension '" + id + "' must target javaVersion 8, got " + javaVersion);
         }
         if (capabilities == null) capabilities = new CapabilitiesSection();
         if (dependencies == null) dependencies = new DependenciesSection();
         if (adapters == null) adapters = new LinkedHashMap<>();
+        adapters.values().forEach(SemVer::validateRange);
+        dependencies.required().values().forEach(SemVer::validateRange);
+        dependencies.optional().values().forEach(SemVer::validateRange);
         if (conflicts == null) conflicts = new ArrayList<>();
         if (exclusiveSlots == null) exclusiveSlots = new ArrayList<>();
         if (authors == null) authors = new ArrayList<>();
         if (exports == null) exports = new ArrayList<>();
+        for (String pkg : exports) {
+            if (pkg == null || !PACKAGE_NAME.matcher(pkg).matches()) {
+                throw new IllegalArgumentException("Invalid package export for " + id + ": " + pkg);
+            }
+        }
     }
 
     public int schemaVersion() { return schemaVersion; }

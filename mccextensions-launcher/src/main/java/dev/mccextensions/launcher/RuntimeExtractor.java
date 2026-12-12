@@ -9,20 +9,25 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 
 /**
- * Extracts bundled runtime (api/runtime/agent) and adapter JARs from mccextensions.jar
- * into mccextensions/runtime/ and mccextensions/adapters/ when missing or updated.
+ * Extracts bundled runtime (api/runtime/agent) JARs from mccextensions.jar
+ * into mccextensions/runtime/ when missing or updated.
  */
 public final class RuntimeExtractor {
     private static final String[] BUNDLED_RESOURCES = {
             "runtime/mccextensions-api.jar",
             "runtime/mccextensions-runtime.jar",
-            "runtime/mccextensions-agent.jar",
-            "adapters/adapter-kisde-carpet-1.12.2.jar"
+            "runtime/mccextensions-agent.jar"
     };
 
     private RuntimeExtractor() {}
 
     public static void ensureExtracted(Path homeDir) throws IOException {
+        try (java.nio.channels.FileChannel lock = StagedRestoreExecutor.lock(homeDir.resolve("cache/server.lock"))) {
+            extractWhileLocked(homeDir);
+        }
+    }
+
+    static void extractWhileLocked(Path homeDir) throws IOException {
         for (String rel : BUNDLED_RESOURCES) {
             String resPath = "/mccextensions-bundle/" + rel + ".bin";
             try (InputStream is = RuntimeExtractor.class.getResourceAsStream(resPath)) {
@@ -38,7 +43,18 @@ public final class RuntimeExtractor {
                     }
                 }
                 Files.createDirectories(dest.getParent());
-                Files.write(dest, bundledBytes);
+                Path temp = Files.createTempFile(dest.getParent(), ".bundle-", ".tmp");
+                try {
+                    Files.write(temp, bundledBytes);
+                    try {
+                        Files.move(temp, dest, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                        Files.move(temp, dest, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.deleteIfExists(temp);
+                }
             }
         }
     }

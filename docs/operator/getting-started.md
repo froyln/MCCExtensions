@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- **Java 8 (OpenJDK 8 / Temurin 8)** for running Carpet 1.12.2 (e.g., `/usr/lib/jvm/java-8-openjdk/bin/java`).
-- An executable **Carpet 1.12.2** server JAR recognized by the installed adapter.
+- **Java 8 (OpenJDK 8 / Temurin 8)** for the default managed JVM (e.g., `/usr/lib/jvm/java-8-openjdk/bin/java`).
+- An executable server JAR with a compatible adapter. See [Carpet 1.12.2 setup](../architecture/carpet-1.12.2-adapter.md) for gnembon’s carpetmod112 v22_03_22 and adapter selection.
 
 ## Default Directory Layout
 
@@ -14,7 +14,7 @@ my-mc-server/
 │   ├── config.yml                      # Operator configuration
 │   ├── extensions/                     # Installed extension JARs (Java 8)
 │   ├── config/                         # Per-extension YAML config files
-│   ├── adapters/                       # Bundled server adapters (auto-extracted)
+│   ├── adapters/                       # Operator-installed adapters
 │   ├── runtime/                        # Bundled agent, API, and runtime (auto-extracted)
 │   ├── rollback/                       # Pre-restore world backups from staged restores
 │   ├── cache/                          # Runtime lockfile and temporary bootstrap files
@@ -33,7 +33,7 @@ my-mc-server/
    mkdir -p mccextensions server
    java -jar mccextensions/mccextensions.jar init --home mccextensions
    ```
-2. Place your executable Carpet JAR at `server/server.jar`. Set `server.jar` in `mccextensions/config.yml` to `server.jar`, or use your actual filename. Adjust `server.directory` for an existing installation.
+2. Place your JAR at `server/server.jar` or set `server.directory` and `server.jar` to match your installation. Put the matching adapter JAR in `mccextensions/adapters/` and optionally set `adapter.id` to its provider ID. See the [adapter guide](../architecture/writing-a-new-adapter.md) for launch and Java version requirements.
 3. Verify your Java 8 path and server JAR compatibility before launching:
    ```bash
    java -jar mccextensions/mccextensions.jar doctor --home mccextensions
@@ -45,9 +45,13 @@ my-mc-server/
 
 ## Starting Without MCCExtensions (Direct Launch)
 
-MCCExtensions **never modifies** your Carpet JAR on disk. To start the exact same server directly without MCCExtensions or any extensions:
+MCCExtensions **never modifies** your server JAR on disk. To start the exact same server directly without MCCExtensions or any extensions:
 
 ```bash
 cd server
 /usr/lib/jvm/java-8-openjdk/bin/java -Xms2G -Xmx4G -jar server.jar nogui
 ```
+
+### Restores across filesystems
+
+When the launcher rollback directory and the world are on different filesystems, the launcher keeps the previous world in `.mccextensions-rollback/` beside the world directory. The launcher logs this location before the swap.

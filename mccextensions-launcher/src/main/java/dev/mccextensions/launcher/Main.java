@@ -4,15 +4,12 @@ import dev.mccextensions.api.ApiVersion;
 import dev.mccextensions.api.ExtensionMetadata;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Enumeration;
 import java.util.List;
-import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
@@ -36,13 +33,18 @@ public final class Main {
 
             for (int i = 0; i < args.length; i++) {
                 String a = args[i];
-                if ("--home".equals(a) && i + 1 < args.length) {
+                if (("--home".equals(a) || "--config".equals(a) || "--server-dir".equals(a) || "--server-jar".equals(a))
+                        && (i + 1 == args.length || args[i + 1].trim().isEmpty() || args[i + 1].startsWith("-"))) {
+                    System.err.println("Missing value for " + a);
+                    return 2;
+                }
+                if ("--home".equals(a)) {
                     homeDir = Paths.get(args[++i]).toAbsolutePath().normalize();
-                } else if ("--config".equals(a) && i + 1 < args.length) {
+                } else if ("--config".equals(a)) {
                     explicitConfig = Paths.get(args[++i]).toAbsolutePath().normalize();
-                } else if ("--server-dir".equals(a) && i + 1 < args.length) {
+                } else if ("--server-dir".equals(a)) {
                     overrideServerDir = Paths.get(args[++i]).toAbsolutePath().normalize();
-                } else if ("--server-jar".equals(a) && i + 1 < args.length) {
+                } else if ("--server-jar".equals(a)) {
                     overrideServerJar = args[++i];
                 } else if ("--managed-by-external".equals(a) || "--passthrough".equals(a)) {
                     managedByExternal = true;
@@ -55,6 +57,10 @@ public final class Main {
                     printUsage();
                     return 0;
                 } else {
+                    if (a.startsWith("-")) {
+                        System.err.println("Unknown option: " + a);
+                        return 2;
+                    }
                     positional.add(a);
                 }
             }
@@ -65,10 +71,20 @@ public final class Main {
             }
 
             String cmd = positional.get(0);
+            if (positional.size() != ("verify-jar".equals(cmd) ? 2 : 1)) {
+                System.err.println("Wrong number of arguments for " + cmd);
+                return 2;
+            }
+            if ("verify-jar".equals(cmd)) {
+                ExtensionMetadata meta = verifyExtensionJar(Paths.get(positional.get(1)));
+                System.out.println("VALID: " + meta.id() + " v" + meta.version() + " (Java 8, API " + meta.apiVersion() + ")");
+                return 0;
+            }
             Path configFile = explicitConfig != null ? explicitConfig : homeDir.resolve("config.yml");
 
             if ("init".equals(cmd)) {
                 Files.createDirectories(homeDir.resolve("extensions"));
+                Files.createDirectories(homeDir.resolve("adapters"));
                 Files.createDirectories(homeDir.resolve("config"));
                 Files.createDirectories(homeDir.resolve("logs"));
                 Files.createDirectories(homeDir.resolve("cache"));
@@ -81,7 +97,17 @@ public final class Main {
                 return 0;
             }
 
-            LauncherConfig cfg = LauncherConfig.load(configFile);
+            if (explicitConfig != null && !Files.isRegularFile(configFile)) {
+                System.err.println("Configuration file not found: " + configFile);
+                return 2;
+            }
+            LauncherConfig cfg;
+            try {
+                cfg = LauncherConfig.load(configFile);
+            } catch (IOException | RuntimeException invalid) {
+                System.err.println("Invalid configuration " + configFile + ": " + invalid.getMessage());
+                return 2;
+            }
             if (overrideServerDir != null) cfg.serverDirectory = overrideServerDir.toString();
             if (overrideServerJar != null) cfg.serverJar = overrideServerJar;
             if ("external-supervisor".equalsIgnoreCase(cfg.managedMode)) {
@@ -101,16 +127,6 @@ public final class Main {
                 case "backup-apply": {
                     boolean applied = StagedRestoreExecutor.applyPendingRestore(homeDir, cfg.resolveServerDir(homeDir));
                     System.out.println(applied ? "Staged backup restore applied cleanly." : "No pending staged backup restore found.");
-                    return 0;
-                }
-                case "verify-jar": {
-                    if (positional.size() < 2) {
-                        System.err.println("Usage: verify-jar <path-to-extension.jar>");
-                        return 2;
-                    }
-                    Path jar = Paths.get(positional.get(1));
-                    ExtensionMetadata meta = verifyExtensionJar(jar);
-                    System.out.println("VALID: " + meta.id() + " v" + meta.version() + " (Java 8, API " + meta.apiVersion() + ")");
                     return 0;
                 }
                 default:
@@ -152,31 +168,7 @@ public final class Main {
 
     public static ExtensionMetadata verifyExtensionJar(Path jar) throws IOException {
         try (JarFile jf = new JarFile(jar.toFile())) {
-            JarEntry metaEntry = jf.getJarEntry("mccextension.json");
-            if (metaEntry == null) {
-                throw new IllegalArgumentException("Missing mccextension.json in " + jar.getFileName());
-            }
-            ExtensionMetadata meta;
-            try (InputStream is = jf.getInputStream(metaEntry)) {
-                meta = ExtensionMetadata.parse(is);
-            }
-            Enumeration<JarEntry> entries = jf.entries();
-            while (entries.hasMoreElements()) {
-                JarEntry e = entries.nextElement();
-                if (e.getName().endsWith(".class") && !"module-info.class".equals(e.getName())) {
-                    byte[] hdr = new byte[8];
-                    try (InputStream is = jf.getInputStream(e)) {
-                        if (is.read(hdr) == 8) {
-                            int major = ((hdr[6] & 0xFF) << 8) | (hdr[7] & 0xFF);
-                            if (major > 52) {
-                                throw new IllegalStateException("Class " + e.getName()
-                                        + " targets bytecode major " + major + " (> 52 / Java 8)");
-                            }
-                        }
-                    }
-                }
-            }
-            return meta;
+            return ExtensionMetadata.verifyJar(jf);
         }
     }
 

@@ -7,12 +7,12 @@
 | **Launcher** (`mccextensions-launcher`) | CLI, `config.yml`, Java 8 check, RO server JAR pre-flight, child JVM spawn, transparent I/O passthrough, signal/EOF shutdown, staged backup restores. |
 | **Agent** (`mccextensions-agent`) | `-javaagent` `Premain`, relocated ASM (`mccextensions.shaded.org.objectweb.asm`), `TransformAudit`, `BasicVerifier` bytecode checks, `ParentLivenessWatchdog`. |
 | **Runtime** (`mccextensions-runtime`) | Extension discovery, SemVer & capability checks, DAG dependency sort, isolated `ExtensionClassLoader`, `RegistrationTransaction` rollback, `ExtensionRuleRegistry`, `LosslessCarpetConfStore`, `RuntimeBridge`. |
-| **Adapter** | 2-tier SHA-256 + structural bytecode fingerprinting, 1.12.2 Notch mappings, `JarInspectingClassWriter`, 10 ASM patches, generated `CommandBase` proxy, the server bridge. |
+| **Adapter** | Identifies compatible builds, maps server symbols, applies in-memory patches and exposes supported capabilities. |
 | **Server** (Carpet 1.12.2 JAR) | Unmodified on disk; directly runnable without MCCExtensions. |
 
 ## Key Architecture Decisions (ADRs)
 
-1. **ADR-001 — Build fingerprinting**. Version strings can be shared across forks. The adapter checks known hashes and structural bytecode contracts before launch.
+1. **ADR-001 — Build fingerprinting**. Server manifests and version strings can be shared across forks. Each adapter checks known hashes or structural bytecode contracts before launch.
 2. **ADR-002 — Parallel `ExtensionRuleRegistry` + `LosslessCarpetConfStore`**: `CarpetSettings.rules` is `Map<String, Field>` tied to `private @Rule`, and stock `readConf`/`writeConf` drops unknown keys on `/carpet setDefault`. Transforming `CarpetSettings` accessors and config I/O preserves removed extensions' settings losslessly across restarts.
 3. **ADR-003 — `JarInspectingClassWriter` + `BasicVerifier`**: Inside `ClassFileTransformer`, ASM's default `ClassWriter.getCommonSuperClass` and `CheckClassAdapter.verify(cr, false, pw)` invoke `Class.forName` on sibling Minecraft classes, causing re-entrant classloading. MCCExtensions resolves superclasses directly from JAR resource streams and validates transformed bytecode with `CheckClassAdapter` visitor + `BasicVerifier`.
 4. **ADR-004 — Loopback Control Socket `ParentLivenessWatchdog`**: Java 8 lacks `Process.pid()` and native `PR_SET_PDEATHSIG`. A dedicated authenticated `127.0.0.1` loopback socket + stdin EOF ensures that even `kill -9` on the launcher or MCDReforged causes the child server to shut down cleanly with zero orphan processes.

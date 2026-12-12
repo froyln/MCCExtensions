@@ -12,8 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class TransformAudit {
     private final Map<String, ClassPatch> requiredPatches = new LinkedHashMap<>();
-    private final Set<String> transformedClasses = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
-    private final Set<String> hitHooks = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private final Map<String, Set<String>> transformedClasses = new ConcurrentHashMap<>();
     private final List<String> failures = Collections.synchronizedList(new ArrayList<String>());
 
     public void registerPatch(ClassPatch patch) {
@@ -22,12 +21,8 @@ public final class TransformAudit {
         }
     }
 
-    public void recordTransformed(String internalClassName) {
-        transformedClasses.add(internalClassName);
-    }
-
-    public void recordHookHit(String hookId) {
-        hitHooks.add(hookId);
+    public void recordTransformed(String internalClassName, Set<String> hits) {
+        transformedClasses.put(internalClassName, new java.util.HashSet<>(hits));
     }
 
     public void recordFailure(String hookId, String message) {
@@ -37,23 +32,20 @@ public final class TransformAudit {
     public void assertAllRequiredApplied(boolean strict) {
         List<String> problems = new ArrayList<>(failures);
         for (ClassPatch patch : requiredPatches.values()) {
-            if (!transformedClasses.contains(patch.targetInternalName())) {
-                // Some classes (like CommandCarpet or NetHandlerPlayServer) load lazily on demand;
+            if (!transformedClasses.containsKey(patch.targetInternalName())) {
+                if (patch.requiredAtStartup()) {
+                    problems.add("Expected early class " + patch.targetInternalName()
+                            + " was not transformed before extension initialization");
+                }
+                // Some classes load lazily on demand;
                 // only verify expected hooks for classes that HAVE already been loaded at startup,
                 // while checking immediate failure list for any already-loaded class.
                 continue;
             }
             for (String hookId : patch.expectedHookIds()) {
-                if (!hitHooks.contains(hookId)) {
+                if (!transformedClasses.get(patch.targetInternalName()).contains(hookId)) {
                     problems.add("Required hook '" + hookId + "' did not match in class " + patch.targetInternalName());
                 }
-            }
-        }
-        // Always ensure CarpetServer and CarpetSettings were transformed before applySettingsFromConf
-        for (String mustLoadEarly : new String[]{"carpet/CarpetServer", "carpet/CarpetSettings"}) {
-            ClassPatch p = requiredPatches.get(mustLoadEarly);
-            if (p != null && !transformedClasses.contains(mustLoadEarly)) {
-                problems.add("Expected early class " + mustLoadEarly + " was not transformed before onServerLoaded");
             }
         }
         if (!problems.isEmpty() && strict) {
@@ -65,7 +57,7 @@ public final class TransformAudit {
         }
     }
 
-    public void assertPatchComplete(ClassPatch patch, boolean strict) {
+    public void assertPatchComplete(ClassPatch patch, Set<String> hitHooks, boolean strict) {
         List<String> missing = new ArrayList<>();
         for (String hookId : patch.expectedHookIds()) {
             if (!hitHooks.contains(hookId)) {

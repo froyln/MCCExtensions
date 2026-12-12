@@ -16,7 +16,9 @@ public class MccExtensionsPlugin implements Plugin<Project> {
         if (project.hasProperty("mccextensionsLauncherJar")) {
             ext.getLauncherJar().set(new File(String.valueOf(project.property("mccextensionsLauncherJar"))));
         }
-        if (project.hasProperty("kisdeJar")) {
+        if (project.hasProperty("mccextensionsServerJar")) {
+            ext.getServerJar().set(new File(String.valueOf(project.property("mccextensionsServerJar"))));
+        } else if (project.hasProperty("kisdeJar")) {
             ext.getServerJar().set(new File(String.valueOf(project.property("kisdeJar"))));
         }
         if (project.hasProperty("debug")) {
@@ -27,12 +29,13 @@ public class MccExtensionsPlugin implements Plugin<Project> {
             task.setGroup("verification");
             task.setDescription("Validates Java 8 bytecode, mccextension.json, forbidden packages, and emits SHA-256.");
             task.getExtensionJar().convention(project.getTasks().named("jar", Jar.class).flatMap(Jar::getArchiveFile));
-            task.getChecksumFile().convention(project.getLayout().getBuildDirectory().file("libs/" + project.getName() + ".jar.sha256"));
+            task.getChecksumFile().convention(project.getLayout().file(task.getExtensionJar().map(jar ->
+                    new File(jar.getAsFile().getAbsolutePath() + ".sha256"))));
         });
 
         project.getTasks().register("runDevServer", RunDevServerTask.class, task -> {
             task.setGroup("mccextensions");
-            task.setDescription("Launches a disposable Kisde-Carpet dev server with this extension loaded.");
+            task.setDescription("Launches a disposable dev server with this extension loaded.");
             task.dependsOn(verifyTask);
             task.getExtensionJar().convention(verifyTask.flatMap(VerifyExtensionJarTask::getExtensionJar));
             task.getLauncherJar().convention(ext.getLauncherJar());
