@@ -69,24 +69,24 @@ public final class LauncherConfig {
 
         cfg.schemaVersion = intVal(root, "schemaVersion", 1);
 
-        Map<String, Object> server = mapVal(root.get("server"));
+        Map<String, Object> server = mapVal(root, "server");
         if (server != null) {
             cfg.serverDirectory = strVal(server.get("directory"), cfg.serverDirectory);
             cfg.serverJar = strVal(server.get("jar"), cfg.serverJar);
-            List<String> args = listVal(server.get("args"));
+            List<String> args = listVal(server, "args");
             if (args != null) cfg.serverArgs = args;
         }
 
-        Map<String, Object> jvm = mapVal(root.get("jvm"));
+        Map<String, Object> jvm = mapVal(root, "jvm");
         if (jvm != null) {
             cfg.javaExecutable = strVal(jvm.get("javaExecutable"), cfg.javaExecutable);
             cfg.minMemory = strVal(jvm.get("minMemory"), cfg.minMemory);
             cfg.maxMemory = strVal(jvm.get("maxMemory"), cfg.maxMemory);
-            List<String> extra = listVal(jvm.get("extraArgs"));
+            List<String> extra = listVal(jvm, "extraArgs");
             if (extra != null) cfg.extraJvmArgs = extra;
         }
 
-        Map<String, Object> adapter = mapVal(root.get("adapter"));
+        Map<String, Object> adapter = mapVal(root, "adapter");
         if (adapter != null) {
             cfg.adapterId = strVal(adapter.get("id"), cfg.adapterId);
             cfg.strictVerification = boolVal(adapter, "strictVerification", cfg.strictVerification);
@@ -94,7 +94,7 @@ public final class LauncherConfig {
             cfg.syncExtensionRulesToClient = boolVal(adapter, "syncExtensionRulesToClient", cfg.syncExtensionRulesToClient);
         }
 
-        Map<String, Object> ext = mapVal(root.get("extensions"));
+        Map<String, Object> ext = mapVal(root, "extensions");
         if (ext != null) {
             cfg.extensionsDirectory = strVal(ext.get("directory"), cfg.extensionsDirectory);
             cfg.configDirectory = strVal(ext.get("configDirectory"), cfg.configDirectory);
@@ -102,9 +102,9 @@ public final class LauncherConfig {
             cfg.allowUnsafeServerInternals = boolVal(ext, "allowUnsafeServerInternals", cfg.allowUnsafeServerInternals);
         }
 
-        Map<String, Object> features = mapVal(root.get("features"));
+        Map<String, Object> features = mapVal(root, "features");
         if (features != null) {
-            Map<String, Object> builtIn = mapVal(features.get("builtIn"));
+            Map<String, Object> builtIn = mapVal(features, "builtIn");
             if (builtIn != null) {
                 for (Map.Entry<String, Object> e : builtIn.entrySet()) {
                     if (e.getValue() != null) {
@@ -114,7 +114,7 @@ public final class LauncherConfig {
             }
         }
 
-        Map<String, Object> lifecycle = mapVal(root.get("lifecycle"));
+        Map<String, Object> lifecycle = mapVal(root, "lifecycle");
         if (lifecycle != null) {
             cfg.managedMode = strVal(lifecycle.get("managedMode"), cfg.managedMode);
             cfg.gracefulShutdownTimeoutSeconds = intVal(lifecycle, "gracefulShutdownTimeoutSeconds", cfg.gracefulShutdownTimeoutSeconds);
@@ -189,12 +189,17 @@ public final class LauncherConfig {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> mapVal(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
+    private static Map<String, Object> mapVal(Map<String, Object> parent, String key) {
+        if (!parent.containsKey(key)) return null;
+        Object o = parent.get(key);
+        if (!(o instanceof Map)) throw new IllegalArgumentException(key + " requires a mapping");
+        return (Map<String, Object>) o;
     }
 
-    private static List<String> listVal(Object o) {
-        if (!(o instanceof List)) return null;
+    private static List<String> listVal(Map<String, Object> parent, String key) {
+        if (!parent.containsKey(key)) return null;
+        Object o = parent.get(key);
+        if (!(o instanceof List)) throw new IllegalArgumentException(key + " requires a list");
         List<String> out = new ArrayList<>();
         for (Object item : (List<?>) o) {
             if (item != null) out.add(String.valueOf(item));

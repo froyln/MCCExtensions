@@ -167,4 +167,13 @@ public class LauncherTest {
         assertThrows(java.io.IOException.class, () -> StagedRestoreExecutor.applyWhileLocked(dir, dir));
         assertTrue(Files.exists(manifest));
     }
+
+    @Test
+    public void rejectWrongConfigTypes() throws Exception {
+        Path file = tmp.newFile().toPath();
+        for (String input : new String[]{"extensions: invalid", "jvm:\n  extraArgs: -Xmx128M", "server:\n  args: nogui"}) {
+            Files.write(file, input.getBytes(StandardCharsets.UTF_8));
+            assertThrows(IllegalArgumentException.class, () -> LauncherConfig.load(file));
+        }
+    }
 }
