@@ -49,4 +49,15 @@ public class MockServerHarnessTest {
         assertTrue(server.hasCommand("alpha"));
         assertFalse(server.hasCommand("beta"));
     }
+
+    @Test
+    public void unrelatedLoadsPreserveChangedRules() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.putSavedCarpetConf("counter", "3");
+        server.loadExtension(c -> c.rules().register(RuleDefinition.integer("counter", 1).desc("Value").build()), metadata("one"));
+        assertEquals("3", server.getRule("counter"));
+        server.setRule("counter", "9");
+        server.loadExtension(c -> {}, metadata("two"));
+        assertEquals("9", server.getRule("counter"));
+    }
 }

@@ -115,6 +115,7 @@ public final class MockServerHarness {
         Path extDataDir = tempRoot.resolve("data").resolve(metadata.id());
         Files.createDirectories(extDataDir);
 
+        Set<String> existingRules = new LinkedHashSet<>(rules.keySet());
         ExtensionContext ctx = createContext(metadata, extDataDir, undoStack);
         try {
             extension.onInitialize(ctx);
@@ -128,7 +129,9 @@ public final class MockServerHarness {
 
         // Apply saved carpet.conf values
         for (Map.Entry<String, String> e : savedCarpetConf.entrySet()) {
-            setRule(e.getKey(), e.getValue(), true);
+            if (!existingRules.contains(e.getKey().toLowerCase(Locale.ENGLISH))) {
+                setRule(e.getKey(), e.getValue(), true);
+            }
         }
         extension.onRulesApplied(snapshot());
         extension.onServerLoaded(new ServerContext() {
