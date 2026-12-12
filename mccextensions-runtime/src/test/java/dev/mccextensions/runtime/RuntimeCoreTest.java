@@ -611,4 +611,18 @@ public class RuntimeCoreTest {
         assertEquals(1, sent[0]);
         assertEquals("2", registry.get("count"));
     }
+
+    @Test
+    public void updateAndRemovalPreserveRelativeConfigLink() throws Exception {
+        Path dir = tmp.newFolder().toPath();
+        Path target = dir.resolve("shared.conf");
+        java.nio.file.Files.write(target, "# shared\n".getBytes("UTF-8"));
+        Path link = java.nio.file.Files.createSymbolicLink(dir.resolve("carpet.conf"), target.getFileName());
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        assertTrue(store.setEntry(link, "label", "updated"));
+        assertEquals("updated", store.read(target).allEntries().get("label"));
+        assertTrue(store.removeEntry(link, "label"));
+        assertEquals(target.getFileName(), java.nio.file.Files.readSymbolicLink(link));
+        assertArrayEquals("# shared\n".getBytes("UTF-8"), java.nio.file.Files.readAllBytes(target));
+    }
 }

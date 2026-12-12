@@ -102,6 +102,7 @@ public final class LosslessCarpetConfStore {
     }
 
     public synchronized boolean setEntry(Path confFile, String actualRuleName, String value) throws IOException {
+        if (Files.isSymbolicLink(confFile)) confFile = confFile.toRealPath();
         ParsedConf existing = read(confFile);
         if (existing.isLocked()) {
             return false;
@@ -135,6 +136,7 @@ public final class LosslessCarpetConfStore {
     }
 
     public synchronized boolean removeEntry(Path confFile, String ruleName) throws IOException {
+        if (Files.isSymbolicLink(confFile)) confFile = confFile.toRealPath();
         ParsedConf existing = read(confFile);
         if (existing.isLocked()) {
             return false;
