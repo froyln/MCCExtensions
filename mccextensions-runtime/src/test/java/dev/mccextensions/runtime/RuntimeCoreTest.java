@@ -62,6 +62,30 @@ public class RuntimeCoreTest {
     }
 
     @Test
+    public void mixedPeriodsKeepRegistrationOrderAndHonorCancellationDuringDispatch() {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            StringBuilder calls = new StringBuilder();
+            TaskHandle[] last = new TaskHandle[1];
+            scheduler.scheduleRepeatingTicks(() -> calls.append('a'), 2, 1);
+            scheduler.scheduleRepeatingTicks(() -> calls.append('b'), 0, 2);
+            scheduler.scheduleRepeatingTicks(() -> calls.append('c'), 0, 1);
+            scheduler.scheduleRepeatingTicks(() -> {
+                calls.append('d');
+                last[0].cancel();
+            }, 2, 3);
+            last[0] = scheduler.scheduleRepeatingTicks(() -> calls.append('e'), 0, 1);
+            for (int i = 0; i < 6; i++) {
+                scheduler.onServerTick();
+                calls.append(' ');
+            }
+            assertEquals("bce ce abcd ac abc acd ", calls.toString());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     public void repeatingTasksWakeOnTimeAndRespectTickSnapshots() {
         RuntimeScheduler scheduler = new RuntimeScheduler();
         try {

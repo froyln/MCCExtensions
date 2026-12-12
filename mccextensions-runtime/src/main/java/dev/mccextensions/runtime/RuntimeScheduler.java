@@ -3,7 +3,9 @@ package dev.mccextensions.runtime;
 import dev.mccextensions.api.service.Scheduler;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -20,12 +22,12 @@ public final class RuntimeScheduler implements Scheduler {
         return t;
     });
 
-    private final List<TickTask> tickTasks = new ArrayList<>();
-    private final List<TickTask> ready = new ArrayList<>();
-
-    private final AtomicBoolean tasksChanged = new AtomicBoolean();
+    private static final Comparator<TickTask> REGISTRATION_ORDER = Comparator.comparingLong(t -> t.order);
+    private final TreeMap<Long, List<TickTask>> deadlines = new TreeMap<>();
+    private final AtomicBoolean cancellations = new AtomicBoolean();
+    private List<TickTask> everyTick = new ArrayList<>();
     private long tick;
-    private long nextDue = Long.MAX_VALUE;
+    private long sequence;
 
     @Override
     public TaskHandle runAsync(Runnable task) {
@@ -44,49 +46,48 @@ public final class RuntimeScheduler implements Scheduler {
         if (periodTicks <= 0) {
             throw new IllegalArgumentException("periodTicks must be > 0");
         }
-        TickTask tt = new TickTask(task, Math.max(0, initialDelayTicks), periodTicks, tasksChanged);
-        tickTasks.add(tt);
-        tasksChanged.set(true);
+        TickTask tt = new TickTask(task, sequence++, periodTicks, cancellations);
+        enqueue(tick + 1 + Math.max(0, initialDelayTicks), tt);
         return tt;
     }
 
-    public void onServerTick() {
-        collectDueTasks();
-        for (TickTask tt : ready) {
-            if (!tt.isCancelled()) runSafe(tt.task);
-        }
-        ready.clear();
+    private void enqueue(long due, TickTask task) {
+        deadlines.computeIfAbsent(due, ignored -> new ArrayList<>()).add(task);
     }
 
-    private synchronized void collectDueTasks() {
-        long now = ++tick;
-        if (now < nextDue && !tasksChanged.get()) return;
-
-        // Clear before taking the snapshot so concurrent changes wake the next tick.
-        tasksChanged.set(false);
-        long nearest = Long.MAX_VALUE;
-        boolean cancelled = false;
-        for (TickTask tt : tickTasks) {
-            if (tt.isCancelled()) {
-                cancelled = true;
-                continue;
-            }
-            if (tt.due <= now) {
-                if (tt.due < 0) {
-                    tt.due = now - tt.due;
-                } else {
-                    ready.add(tt);
-                    tt.due = now + tt.periodTicks;
-                }
-            }
-            nearest = Math.min(nearest, tt.due);
+    public void onServerTick() {
+        for (TickTask tt : collectDueTasks()) {
+            if (!tt.isCancelled()) runSafe(tt.task);
         }
-        nextDue = nearest;
-        if (cancelled) tickTasks.removeIf(TickTask::isCancelled);
+    }
+
+    private synchronized List<TickTask> collectDueTasks() {
+        tick++;
+        if (cancellations.get()) {
+            cancellations.set(false);
+            everyTick.removeIf(TickTask::isCancelled);
+            deadlines.values().removeIf(tasks -> {
+                tasks.removeIf(TickTask::isCancelled);
+                return tasks.isEmpty();
+            });
+        }
+        if (deadlines.isEmpty() || deadlines.firstKey() > tick) return everyTick;
+
+        List<TickTask> due = deadlines.pollFirstEntry().getValue();
+        // Tasks with different periods can reach the same tick in any order.
+        due.addAll(everyTick);
+        due.sort(REGISTRATION_ORDER);
+        everyTick.clear();
+        for (TickTask tt : due) {
+            if (tt.periodTicks == 1) everyTick.add(tt);
+            else enqueue(tick + tt.periodTicks, tt);
+        }
+        return due;
     }
 
     public synchronized void shutdown() {
-        tickTasks.clear();
+        deadlines.clear();
+        everyTick = new ArrayList<>();
         asyncExecutor.shutdownNow();
     }
 
@@ -109,19 +110,18 @@ public final class RuntimeScheduler implements Scheduler {
     private static final class TickTask implements TaskHandle {
         final Runnable task;
         final int periodTicks;
-        final AtomicBoolean tasksChanged;
-        long due;
+        final AtomicBoolean cancellations;
+        final long order;
         volatile boolean cancelled;
 
-        TickTask(Runnable task, int initialDelayTicks, int periodTicks, AtomicBoolean tasksChanged) {
+        TickTask(Runnable task, long order, int periodTicks, AtomicBoolean cancellations) {
             this.task = task;
-            // Resolve the delay on the first snapshot that includes this task.
-            this.due = -initialDelayTicks;
-            this.tasksChanged = tasksChanged;
+            this.order = order;
+            this.cancellations = cancellations;
             this.periodTicks = periodTicks;
         }
 
-        @Override public void cancel() { cancelled = true; tasksChanged.set(true); }
+        @Override public void cancel() { cancelled = true; cancellations.set(true); }
         @Override public boolean isCancelled() { return cancelled; }
     }
 }
