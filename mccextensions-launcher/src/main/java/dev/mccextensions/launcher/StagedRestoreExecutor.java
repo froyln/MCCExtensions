@@ -70,7 +70,11 @@ public final class StagedRestoreExecutor {
         }
 
         Path archive = Paths.get(String.valueOf(manifest.get("backupArchive")));
-        String worldName = manifest.get("worldFolderName") == null ? "world" : String.valueOf(manifest.get("worldFolderName"));
+        Object folder = manifest.getOrDefault("worldFolderName", "world");
+        if (!(folder instanceof String) || ((String) folder).trim().isEmpty()) {
+            throw new IOException("worldFolderName must be a nonblank string");
+        }
+        String worldName = (String) folder;
         Object backupFlag = manifest.getOrDefault("createPreRestoreBackup", Boolean.TRUE);
         if (!(backupFlag instanceof Boolean)) {
             throw new IOException("createPreRestoreBackup must be a boolean");

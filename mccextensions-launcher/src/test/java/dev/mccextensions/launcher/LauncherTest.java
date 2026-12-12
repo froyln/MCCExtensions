@@ -202,4 +202,17 @@ public class LauncherTest {
             assertArrayEquals(new byte[]{1}, Files.readAllBytes(jar));
         }
     }
+
+    @Test
+    public void rejectInvalidWorldFolders() throws Exception {
+        Path dir = tmp.newFolder().toPath();
+        Path manifest = dir.resolve(StagedRestoreExecutor.MANIFEST_FILE);
+        for (String value : new String[]{"false", "null", "\"  \""}) {
+            String json = "{\"backupArchive\":\"x\",\"worldFolderName\":" + value + "}";
+            Files.write(manifest, json.getBytes(StandardCharsets.UTF_8));
+            Exception error = assertThrows(java.io.IOException.class, () -> StagedRestoreExecutor.applyWhileLocked(dir, dir));
+            assertTrue(error.getMessage().contains("worldFolderName"));
+            assertTrue(Files.exists(manifest));
+        }
+    }
 }
