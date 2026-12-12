@@ -349,9 +349,12 @@ public final class MCCExtensionsRuntime {
         RuleRegistry scopedRules = new RuleRegistry() {
             @Override
             public <T> RuleHandle<T> register(RuleDefinition<T> definition) {
-                RuleHandle<T> handle = ruleRegistry.register(meta.id(), definition);
-                tx.recordUndo(() -> ruleRegistry.unregister(definition.name()));
-                return handle;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    RuleHandle<T> handle = ruleRegistry.register(meta.id(), definition);
+                    tx.recordUndo(() -> ruleRegistry.unregister(definition.name()));
+                    return handle;
+                }
             }
             @Override public boolean hasRule(String ruleName) { return ruleRegistry.hasExtensionRule(ruleName); }
             @Override public String getValue(String ruleName) {
@@ -361,34 +364,49 @@ public final class MCCExtensionsRuntime {
         };
 
         CommandRegistry scopedCommands = spec -> {
-            Runnable undo = bridge.registerCommand(spec);
-            tx.recordUndo(undo);
+            synchronized (tx) {
+                tx.ensureActive();
+                Runnable undo = bridge.registerCommand(spec);
+                tx.recordUndo(undo);
+            }
         };
 
         EventBus scopedEvents = new EventBus() {
             @Override
             public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
-                Subscription sub = eventBus.subscribe(eventType, listener);
-                tx.recordUndo(sub::unsubscribe);
-                return sub;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    Subscription sub = eventBus.subscribe(eventType, listener);
+                    tx.recordUndo(sub::unsubscribe);
+                    return sub;
+                }
             }
         };
 
         Scheduler scopedScheduler = new Scheduler() {
             @Override public TaskHandle runAsync(Runnable task) {
-                TaskHandle h = scheduler.runAsync(task);
-                tx.recordUndo(h::cancel);
-                return h;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    TaskHandle h = scheduler.runAsync(task);
+                    tx.recordUndo(h::cancel);
+                    return h;
+                }
             }
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
-                TaskHandle h = scheduler.scheduleAsync(task, delayMillis);
-                tx.recordUndo(h::cancel);
-                return h;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    TaskHandle h = scheduler.scheduleAsync(task, delayMillis);
+                    tx.recordUndo(h::cancel);
+                    return h;
+                }
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
-                TaskHandle h = scheduler.scheduleRepeatingTicks(task, initialDelayTicks, periodTicks);
-                tx.recordUndo(h::cancel);
-                return h;
+                synchronized (tx) {
+                    tx.ensureActive();
+                    TaskHandle h = scheduler.scheduleRepeatingTicks(task, initialDelayTicks, periodTicks);
+                    tx.recordUndo(h::cancel);
+                    return h;
+                }
             }
         };
 

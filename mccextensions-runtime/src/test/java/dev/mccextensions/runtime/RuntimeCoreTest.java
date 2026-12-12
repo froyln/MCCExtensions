@@ -294,4 +294,30 @@ public class RuntimeCoreTest {
         assertThrows(java.util.concurrent.RejectedExecutionException.class,
                 () -> scheduler.scheduleRepeatingTicks(() -> {}, 0, 1));
     }
+
+    @Test
+    public void rejectedRegistrationsCannotEscapeRollback() throws Exception {
+        Path root = tmp.newFolder().toPath();
+        dev.mccextensions.api.adapter.AdapterConfig config =
+                new dev.mccextensions.api.adapter.AdapterConfig(root, root, false, false, false, null);
+        MCCExtensionsRuntime runtime = new MCCExtensionsRuntime(root, root, root, null, false, null, config, null);
+        RegistrationTransaction tx = new RegistrationTransaction("demo");
+        java.lang.reflect.Method create = MCCExtensionsRuntime.class.getDeclaredMethod(
+                "createContext", ExtensionMetadata.class, RegistrationTransaction.class);
+        create.setAccessible(true);
+        ExtensionMetadata meta = mockExt("demo", "1.0.0", Collections.emptyMap(),
+                Collections.emptyList(), Collections.emptyList()).metadata();
+        dev.mccextensions.api.ExtensionContext context = (dev.mccextensions.api.ExtensionContext)
+                create.invoke(runtime, meta, tx);
+        tx.rollback();
+        StringBuilder calls = new StringBuilder();
+        assertThrows(IllegalStateException.class, () ->
+                context.scheduler().scheduleRepeatingTicks(() -> calls.append("late"), 0, 1));
+        assertThrows(IllegalStateException.class, () ->
+                context.rules().register(RuleDefinition.bool("lateRule", false).desc("Late").build()));
+        runtime.onTickStart(1);
+        assertEquals("", calls.toString());
+        assertFalse(context.rules().hasRule("lateRule"));
+        runtime.onServerStopping("test");
+    }
 }

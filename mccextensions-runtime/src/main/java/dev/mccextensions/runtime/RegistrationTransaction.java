@@ -20,10 +20,14 @@ public final class RegistrationTransaction {
         return extensionId;
     }
 
-    public synchronized void recordUndo(Runnable undo) {
+    synchronized void ensureActive() {
         if (rolledBack) {
             throw new IllegalStateException("Transaction for '" + extensionId + "' already rolled back");
         }
+    }
+
+    public synchronized void recordUndo(Runnable undo) {
+        ensureActive();
         if (undoHandles != null) undoHandles.add(undo);
     }
 
