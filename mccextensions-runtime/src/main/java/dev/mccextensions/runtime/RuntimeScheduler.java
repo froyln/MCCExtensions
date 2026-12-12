@@ -46,6 +46,9 @@ public final class RuntimeScheduler implements Scheduler {
 
     @Override
     public synchronized TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
+        if (asyncExecutor.isShutdown()) {
+            throw new java.util.concurrent.RejectedExecutionException("Scheduler is shut down");
+        }
         if (periodTicks <= 0) {
             throw new IllegalArgumentException("periodTicks must be > 0");
         }
@@ -60,6 +63,7 @@ public final class RuntimeScheduler implements Scheduler {
 
     public void onServerTick() {
         for (TickTask tt : collectDueTasks()) {
+            if (asyncExecutor.isShutdown()) break;
             if (!tt.isCancelled()) runSafe(tt.task);
         }
     }

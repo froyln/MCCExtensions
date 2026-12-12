@@ -281,4 +281,17 @@ public class RuntimeCoreTest {
             scheduler.shutdown();
         }
     }
+
+    @Test
+    public void shutdownRejectsNewWorkAndStopsCurrentBatch() {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        StringBuilder calls = new StringBuilder();
+        scheduler.scheduleRepeatingTicks(scheduler::shutdown, 0, 1);
+        scheduler.scheduleRepeatingTicks(() -> calls.append("late"), 0, 1);
+        scheduler.onServerTick();
+        scheduler.onServerTick();
+        assertEquals("", calls.toString());
+        assertThrows(java.util.concurrent.RejectedExecutionException.class,
+                () -> scheduler.scheduleRepeatingTicks(() -> {}, 0, 1));
+    }
 }
