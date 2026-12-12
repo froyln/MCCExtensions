@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,20 +56,37 @@ public final class Java8Locator {
     }
 
     public static String detectVersion(String javaBin) {
+        return detectVersion(javaBin, 5000);
+    }
+
+    static String detectVersion(String javaBin, long timeoutMillis) {
+        Process process = null;
         try {
-            Process p = new ProcessBuilder(javaBin, "-version").redirectErrorStream(true).start();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    Matcher m = VERSION_PATTERN.matcher(line);
-                    if (m.find()) {
-                        p.waitFor();
-                        return m.group(1);
+            process = new ProcessBuilder(javaBin, "-version").redirectErrorStream(true).start();
+            Process probe = process;
+            FutureTask<String> output = new FutureTask<>(() -> {
+                String version = null;
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(probe.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        Matcher match = VERSION_PATTERN.matcher(line);
+                        if (version == null && match.find()) version = match.group(1);
                     }
                 }
-            }
-            p.waitFor();
-        } catch (Exception ignored) {
+                return probe.waitFor() == 0 ? version : null;
+            });
+            Thread reader = new Thread(output, "MCCExtensions-JavaVersion");
+            reader.setDaemon(true);
+            reader.start();
+            return output.get(timeoutMillis, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (java.io.IOException | java.util.concurrent.ExecutionException
+                | java.util.concurrent.TimeoutException failed) {
+            return null;
+        } finally {
+            if (process != null && process.isAlive()) process.destroyForcibly();
         }
         return null;
     }

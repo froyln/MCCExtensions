@@ -344,4 +344,16 @@ public class LauncherTest {
             assertThrows(IllegalArgumentException.class, () -> LauncherConfig.load(cfg));
         }
     }
+
+    @Test
+    public void versionProbeRequiresSuccessfulTimelyExit() throws Exception {
+        org.junit.Assume.assumeTrue(Files.isExecutable(java.nio.file.Paths.get("/bin/sh")));
+        Path probe = tmp.newFile("probe").toPath();
+        String banner = "#!/bin/sh\necho 'java version \"1.8.0_999\"'\n";
+        Files.write(probe, (banner + "exit 7\n").getBytes(StandardCharsets.UTF_8));
+        org.junit.Assume.assumeTrue(probe.toFile().setExecutable(true));
+        assertNull(Java8Locator.detectVersion(probe.toString()));
+        Files.write(probe, (banner + "exec sleep 5\n").getBytes(StandardCharsets.UTF_8));
+        assertNull(Java8Locator.detectVersion(probe.toString(), 150));
+    }
 }
