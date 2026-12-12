@@ -335,4 +335,16 @@ public class RuntimeCoreTest {
         registry.resetToCreative(false);
         assertEquals("true", registry.get("commandSample"));
     }
+
+    @Test
+    public void retainMixedEndings() throws Exception {
+        Path file = tmp.newFile().toPath();
+        String text = "# notes\r\ncount 1\rinactive abc\nother true";
+        java.nio.file.Files.write(file, text.getBytes("UTF-8"));
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        store.removeEntry(file, "absent");
+        assertArrayEquals(text.getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
+        store.setEntry(file, "count", "2");
+        assertArrayEquals(text.replace("count 1", "count 2").getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
+    }
 }
