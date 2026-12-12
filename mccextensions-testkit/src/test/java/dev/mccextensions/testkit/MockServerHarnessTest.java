@@ -133,4 +133,27 @@ public class MockServerHarnessTest {
         assertEquals("false", server.getRule("observe"));
         assertEquals(1, calls[0]);
     }
+
+    @Test
+    public void invalidateOldExtensionContexts() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        ExtensionContext[] held = new ExtensionContext[1];
+        Extension demo = ctx -> held[0] = ctx;
+        server.loadExtension(demo, metadata("one"));
+        ExtensionContext old = held[0];
+        server.shutdownExtension(demo);
+        server.loadExtension(demo, metadata("one"));
+        assertThrows(IllegalStateException.class, () ->
+                old.rules().register(RuleDefinition.bool("ghost", true).desc("test").build()));
+        assertThrows(IllegalStateException.class, () -> old.events().subscribe(String.class, e -> {}));
+        assertThrows(IllegalStateException.class, () -> old.scheduler().runAsync(() -> fail()));
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> {
+            held[0] = ctx;
+            throw new IllegalStateException("rollback");
+        }, metadata("two")));
+        assertThrows(IllegalStateException.class, () ->
+                held[0].commands().register(CommandSpec.builder("ghost").executor(c -> {}).build()));
+        assertFalse(server.hasRule("ghost"));
+        assertFalse(server.hasCommand("ghost"));
+    }
 }

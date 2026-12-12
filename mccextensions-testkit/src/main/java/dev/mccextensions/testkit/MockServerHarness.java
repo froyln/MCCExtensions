@@ -119,7 +119,7 @@ public final class MockServerHarness {
         Files.createDirectories(extDataDir);
 
         Set<String> existingRules = new LinkedHashSet<>(rules.keySet());
-        ExtensionContext ctx = createContext(metadata, extDataDir, undoStack);
+        ExtensionContext ctx = createContext(extension, metadata, extDataDir, undoStack);
         registrations.put(extension, undoStack);
         boolean loaded = false;
         try {
@@ -356,11 +356,15 @@ public final class MockServerHarness {
         };
     }
 
-    private ExtensionContext createContext(ExtensionMetadata meta, Path extDataDir, List<Runnable> undo) {
+    private ExtensionContext createContext(Extension extension, ExtensionMetadata meta, Path extDataDir, List<Runnable> undo) {
+        Runnable ensureActive = () -> {
+            if (registrations.get(extension) != undo) throw new IllegalStateException("Inactive extension: " + meta.id());
+        };
         Logger log = Logger.getLogger("mccextensions.test." + meta.id());
         RuleRegistry ruleRegistry = new RuleRegistry() {
             @Override
             public <T> RuleHandle<T> register(RuleDefinition<T> definition) {
+                ensureActive.run();
                 String key = definition.name().toLowerCase(Locale.ENGLISH);
                 if (rules.containsKey(key)) {
                     throw new IllegalStateException("Duplicate rule: " + definition.name());
@@ -375,6 +379,7 @@ public final class MockServerHarness {
         };
 
         CommandRegistry cmdRegistry = spec -> {
+            ensureActive.run();
             String key = spec.name().toLowerCase(Locale.ENGLISH);
             if (commands.containsKey(key)) {
                 throw new IllegalStateException("Duplicate command: " + spec.name());
@@ -396,6 +401,7 @@ public final class MockServerHarness {
         EventBus eventBus = new EventBus() {
             @Override
             public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
+                ensureActive.run();
                 List<EventListener<?>> list = listeners.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>());
                 EventListener<T> registration = listener::onEvent;
                 list.add(registration);
@@ -407,14 +413,17 @@ public final class MockServerHarness {
 
         Scheduler scheduler = new Scheduler() {
             @Override public TaskHandle runAsync(Runnable task) {
+                ensureActive.run();
                 task.run();
                 return new DummyTaskHandle();
             }
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
+                ensureActive.run();
                 task.run();
                 return new DummyTaskHandle();
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
+                ensureActive.run();
                 return new DummyTaskHandle();
             }
         };
