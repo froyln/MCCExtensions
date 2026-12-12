@@ -143,4 +143,13 @@ public class ApiCoreTest {
         assertTrue(SemVer.parse("1.2147483647.0").satisfies("~1.2147483647.0"));
         assertFalse(SemVer.parse("2.0.0").satisfies("~1.2147483647.0"));
     }
+
+    @Test
+    public void invalidCommandTokens() throws Exception {
+        for (String token : new String[]{null, "", "two words", "two\twords", "a\nb"}) {
+            assertThrows(IllegalArgumentException.class, () -> dev.mccextensions.api.command.CommandSpec.builder(token));
+            assertThrows(IllegalArgumentException.class, () ->
+                    dev.mccextensions.api.command.CommandSpec.builder("sample").aliases(token));
+        }
+    }
 }
