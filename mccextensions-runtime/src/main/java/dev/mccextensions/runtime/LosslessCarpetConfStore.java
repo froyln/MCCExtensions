@@ -97,6 +97,10 @@ public final class LosslessCarpetConfStore {
         if (existing.isLocked()) {
             return false;
         }
+        if (value == null || value.isEmpty() || !value.equals(value.trim())
+                || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) {
+            throw new IOException("Value cannot round-trip through carpet.conf for " + actualRuleName);
+        }
         String targetLower = actualRuleName.toLowerCase(Locale.ENGLISH);
         List<String> outLines = new ArrayList<>();
         boolean updated = false;

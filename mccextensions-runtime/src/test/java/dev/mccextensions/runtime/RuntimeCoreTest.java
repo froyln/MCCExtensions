@@ -255,4 +255,15 @@ public class RuntimeCoreTest {
         rules.resetToVanilla(false);
         assertEquals("A", rules.get("mode"));
     }
+
+    @Test
+    public void unrepresentableValuesLeaveConfigIntact() throws Exception {
+        Path file = tmp.newFile().toPath();
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        store.setEntry(file, "label", "first value");
+        for (String value : Arrays.asList("", " x", "x ", "x\ny")) {
+            assertThrows(java.io.IOException.class, () -> store.setEntry(file, "label", value));
+        }
+        assertEquals("first value", store.read(file).allEntries().get("label"));
+    }
 }
