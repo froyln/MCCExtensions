@@ -281,4 +281,14 @@ public class LauncherTest {
         Files.write(home.resolve("config.yml"), "schemaVersion: 8".getBytes(StandardCharsets.UTF_8));
         assertEquals(0, Main.execute(new String[]{"--home", home.toString(), "verify-jar", entryJar(Demo.class).toString()}));
     }
+
+    @Test
+    public void invalidArgumentItemsIncludeIndex() throws Exception {
+        Path file = tmp.newFile().toPath();
+        for (String item : new String[]{"null", "[nogui]", "{bad: value}"}) {
+            Files.write(file, ("server:\n  args: [first, " + item + "]").getBytes(StandardCharsets.UTF_8));
+            Exception error = assertThrows(IllegalArgumentException.class, () -> LauncherConfig.load(file));
+            assertTrue(error.getMessage().contains("args[1]"));
+        }
+    }
 }

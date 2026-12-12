@@ -202,7 +202,10 @@ public final class LauncherConfig {
         if (!(o instanceof List)) throw new IllegalArgumentException(key + " requires a list");
         List<String> out = new ArrayList<>();
         for (Object item : (List<?>) o) {
-            if (item != null) out.add(String.valueOf(item));
+            if (!(item instanceof String || item instanceof Number || item instanceof Boolean)) {
+                throw new IllegalArgumentException(key + "[" + out.size() + "] requires a scalar argument");
+            }
+            out.add(String.valueOf(item));
         }
         return out;
     }
