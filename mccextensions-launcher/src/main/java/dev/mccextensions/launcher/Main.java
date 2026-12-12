@@ -173,11 +173,17 @@ public final class Main {
     }
 
     private static int runDoctor(Path homeDir, LauncherConfig cfg, boolean allowUnsupportedJava) throws Exception {
+        Path serverDir = cfg.resolveServerDir(homeDir);
+        Path serverJar = cfg.resolveServerJar(homeDir);
+        if (!Files.isDirectory(serverDir) || !Files.isRegularFile(serverJar)) {
+            System.err.println("Missing server directory or JAR: " + serverDir + ", " + serverJar);
+            return 2;
+        }
         RuntimeExtractor.ensureExtracted(homeDir);
         System.out.println("MCCExtensions Doctor (" + VERSION + ", API " + ApiVersion.CURRENT + ")");
         System.out.println("Home:       " + homeDir);
-        System.out.println("Server dir: " + cfg.resolveServerDir(homeDir));
-        System.out.println("Server JAR: " + cfg.resolveServerJar(homeDir));
+        System.out.println("Server dir: " + serverDir);
+        System.out.println("Server JAR: " + serverJar);
 
         boolean ok = true;
         try {
@@ -189,7 +195,7 @@ public final class Main {
         }
 
         ChildProcessSupervisor sup = new ChildProcessSupervisor(homeDir, cfg, false, allowUnsupportedJava);
-        ChildProcessSupervisor.AdapterMatch match = sup.selectAdapter(cfg.resolveServerJar(homeDir));
+        ChildProcessSupervisor.AdapterMatch match = sup.selectAdapter(serverJar);
         if (match != null) {
             System.out.println("Adapter:    OK (" + match.adapterId + " v" + match.adapterVersion
                     + " -> " + match.match.status() + " [" + match.match.serverBuildLabel() + "])");

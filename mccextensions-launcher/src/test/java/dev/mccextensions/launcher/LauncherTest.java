@@ -356,4 +356,14 @@ public class LauncherTest {
         Files.write(probe, (banner + "exec sleep 5\n").getBytes(StandardCharsets.UTF_8));
         assertNull(Java8Locator.detectVersion(probe.toString(), 150));
     }
+
+    @Test
+    public void doctorRejectsMissingServerBeforeAdapterSelection() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        Path server = home.resolve("server");
+        String[] args = {"doctor", "--home", home.toString(), "--server-dir", server.toString()};
+        assertEquals(2, Main.execute(args));
+        Files.createDirectory(server);
+        assertEquals(2, Main.execute(args));
+    }
 }
