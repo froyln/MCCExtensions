@@ -40,10 +40,11 @@ public class LauncherTest {
         Files.createDirectories(worldDir);
         Files.write(worldDir.resolve("level.dat"), "old-world".getBytes(StandardCharsets.UTF_8));
 
+        byte[] restored = levelData();
         Path archive = root.resolve("backup.zip");
         try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(archive.toFile()))) {
             zos.putNextEntry(new ZipEntry("level.dat"));
-            zos.write("restored-world".getBytes(StandardCharsets.UTF_8));
+            zos.write(restored);
             zos.closeEntry();
         }
 
@@ -56,7 +57,7 @@ public class LauncherTest {
             assertEquals("old-world", new String(Files.readAllBytes(worldDir.resolve("level.dat")), StandardCharsets.UTF_8));
         }
         assertTrue(StagedRestoreExecutor.applyPendingRestore(home, serverDir));
-        assertEquals("restored-world", new String(Files.readAllBytes(worldDir.resolve("level.dat")), StandardCharsets.UTF_8));
+        assertArrayEquals(restored, Files.readAllBytes(worldDir.resolve("level.dat")));
         assertFalse(StagedRestoreExecutor.hasPendingRestore(serverDir));
         assertTrue(Files.isDirectory(home.resolve("rollback")));
     }
@@ -101,6 +102,31 @@ public class LauncherTest {
                 "adapter:\n  strictVerification: ture", "lifecycle:\n  forceKillGraceSeconds: -1"}) {
             Files.write(file, yaml.getBytes(StandardCharsets.UTF_8));
             assertThrows(IllegalArgumentException.class, () -> LauncherConfig.load(file));
+        }
+    }
+
+    private static byte[] levelData() throws Exception {
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(new java.util.zip.GZIPOutputStream(buffer))) {
+            out.writeByte(10);
+            out.writeUTF("");
+            out.writeByte(10);
+            out.writeUTF("Data");
+            out.writeByte(8);
+            out.writeUTF("LevelName");
+            out.writeUTF("restored-world");
+            out.writeShort(0);
+        }
+        return buffer.toByteArray();
+    }
+
+    @Test
+    public void rejectsInvalidAndTruncatedLevelData() throws Exception {
+        Path file = tmp.newFile("level.dat").toPath();
+        byte[] valid = levelData();
+        for (byte[] invalid : new byte[][]{{0}, java.util.Arrays.copyOf(valid, valid.length - 3)}) {
+            Files.write(file, invalid);
+            assertThrows(java.io.IOException.class, () -> LevelData.validate(file));
         }
     }
 }

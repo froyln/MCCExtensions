@@ -86,9 +86,7 @@ public final class StagedRestoreExecutor {
         Path staged = Files.createTempDirectory(worldDir.getParent(), ".restore-");
         try {
             extractZipSafe(archive, staged);
-            if (!Files.isRegularFile(staged.resolve("level.dat")) || Files.size(staged.resolve("level.dat")) == 0) {
-                throw new IOException("Backup lacks a nonempty level.dat");
-            }
+            LevelData.validate(staged.resolve("level.dat"));
             Path previous = null;
             if (Files.exists(worldDir)) {
                 Path parent = preBackup ? homeDir.resolve("rollback") : worldDir.getParent();
