@@ -63,6 +63,19 @@ public abstract class RunDevServerTask extends DefaultTask {
         Files.createDirectories(extensionsDir);
         Files.createDirectories(serverDir);
 
+        Path eula = serverDir.resolve("eula.txt");
+        if (!Files.exists(eula)) {
+            Files.write(eula, "eula=false\n".getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
+        }
+        java.util.Properties terms = new java.util.Properties();
+        try (java.io.InputStream in = Files.newInputStream(eula)) {
+            terms.load(in);
+        }
+        if (!Boolean.parseBoolean(terms.getProperty("eula"))) {
+            throw new GradleException("Review the Minecraft EULA at https://aka.ms/MinecraftEULA and set eula=true in "
+                    + eula + " only if you agree.");
+        }
+
         // Clean stale extension JARs and copy freshly built extension
         Path marker = home.resolve(".dev-extension");
         Path target = extensionsDir.resolve(extJar.getName());
@@ -75,11 +88,6 @@ public abstract class RunDevServerTask extends DefaultTask {
             }
         }
         Files.write(marker, extJar.getName().getBytes(StandardCharsets.UTF_8));
-
-        Path eula = serverDir.resolve("eula.txt");
-        if (!Files.exists(eula)) {
-            Files.write(eula, "eula=true\n".getBytes(StandardCharsets.UTF_8));
-        }
 
         String extraJvm = getDebug().get()
                 ? "    - \"-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=" + getDebugPort().get() + "\"\n"

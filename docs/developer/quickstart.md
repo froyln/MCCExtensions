@@ -68,6 +68,8 @@ public final class MyExtension implements Extension {
 
 ## 5. Run Live Against Kisde-Carpet 1.12.2
 
+The first launch creates `.dev-server/server/eula.txt` with `eula=false` and stops. Review the [Minecraft EULA](https://aka.ms/MinecraftEULA). If you agree, set `eula=true` there and rerun the command.
+
 ```bash
 ./gradlew runDevServer \
   -PmccextensionsLauncherJar=/path/to/mccextensions.jar \

@@ -26,6 +26,8 @@ Verifies:
 
 ## 3. Live Dev Server & Remote JDWP Debugging
 
+The first launch creates `.dev-server/server/eula.txt` with `eula=false` and stops. Review the [Minecraft EULA](https://aka.ms/MinecraftEULA). If you agree, set `eula=true` there and rerun the command.
+
 ```bash
 ./gradlew runDevServer \
   -PmccextensionsLauncherJar=/path/to/mccextensions.jar \
