@@ -290,6 +290,7 @@ public final class ChildProcessSupervisor {
         props.setProperty("syncExtensionRulesToClient", Boolean.toString(config.syncExtensionRulesToClient));
         props.setProperty("managedByExternalSupervisor", Boolean.toString(managedByExternal));
         props.setProperty("allowUnsafeServerInternals", Boolean.toString(config.allowUnsafeServerInternals));
+        props.setProperty("feature.lifecycle.stagedRestoreEnabled", Boolean.toString(config.stagedRestoreEnabled));
         props.setProperty("controlPort", Integer.toString(controlPort));
         props.setProperty("controlToken", controlToken);
         for (Map.Entry<String, String> e : config.builtInFeatures.entrySet()) {

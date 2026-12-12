@@ -242,19 +242,16 @@ public final class KisdeServerBridge implements ServerBridge {
 
             @Override
             public void requestStagedRestore(Path backupArchive, String worldFolderName, boolean createPreRestoreBackup) {
+                if (!Boolean.parseBoolean(config.featureFlag("lifecycle.stagedRestoreEnabled", "true"))) {
+                    throw new IllegalStateException("Staged restore is disabled in the launcher configuration");
+                }
                 if (config.managedByExternalSupervisor()) {
                     throw new IllegalStateException(
                             "Live backup restore is disabled under an external supervisor (MCDReforged). "
                                     + "Stop the server and run: java -jar mccextensions.jar backup-apply");
                 }
                 try {
-                    Path cacheDir = config.serverDir().getParent().resolve("mccextensions").resolve("cache");
-                    MCCExtensionsRuntime rt = MCCExtensionsRuntime.get();
-                    if (rt != null) {
-                        cacheDir = config.serverDir().resolve(".mccextensions-pending-restore.json");
-                    } else {
-                        cacheDir = config.serverDir().resolve(".mccextensions-pending-restore.json");
-                    }
+                    Path cacheDir = config.serverDir().resolve(".mccextensions-pending-restore.json");
                     Map<String, Object> manifest = new LinkedHashMap<>();
                     manifest.put("backupArchive", backupArchive.toAbsolutePath().toString());
                     manifest.put("worldFolderName", worldFolderName);

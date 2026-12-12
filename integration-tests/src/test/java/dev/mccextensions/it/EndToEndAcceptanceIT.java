@@ -100,6 +100,8 @@ public class EndToEndAcceptanceIT {
                 Files.newOutputStream(home.resolve("adapters/000-unrelated.jar")))) {
             empty.finish();
         }
+        Files.write(home.resolve("config.yml"), "  stagedRestoreEnabled: false\n".getBytes(StandardCharsets.UTF_8),
+                java.nio.file.StandardOpenOption.APPEND);
         Path sampleExtJar = buildSampleExtensionJar(tmp.newFolder("build-sample").toPath());
         Path installedJar = home.resolve("extensions/sample-ext-1.0.0.jar");
         Files.createDirectories(installedJar.getParent());
@@ -114,6 +116,7 @@ public class EndToEndAcceptanceIT {
         // Run 1: extension installed — set persistent Carpet rules & run extension command
         ManagedServerRun run1 = startLauncher(home, false);
         assertTrue("Run 1 failed to boot:\n" + run1.logs(), run1.waitForLog("Done (", 45));
+        assertFalse(Files.exists(serverDir.resolve(".mccextensions-pending-restore.json")));
         Path blockedWrite = Files.createDirectory(serverDir.resolve("world/carpet.conf.tmp"));
         run1.sendLine("carpet setDefault sampleExtLimit 5");
         assertTrue(run1.waitForLog("Failed updating carpet.conf", 10));
@@ -448,6 +451,8 @@ public class EndToEndAcceptanceIT {
                 + "  private RuleHandle<Boolean> enabled;\n"
                 + "  private RuleHandle<Integer> limit;\n"
                 + "  public void onInitialize(ExtensionContext ctx) {\n"
+                + "    try { ctx.lifecycle().requestStagedRestore(ctx.dataDirectory().resolve(\"disabled.zip\"), \"world\", true);\n"
+                + "      throw new AssertionError(\"Disabled restore was accepted\"); } catch (IllegalStateException expected) {}\n"
                 + "    try { Class.forName(\"fixture.shared.Provider\"); } catch (ClassNotFoundException e) { throw new AssertionError(e); }\n"
                 + "    try { ctx.rules().register(RuleDefinition.integer(\"pushLimit\", 42).desc(\"collision\").build());\n"
                 + "      throw new AssertionError(\"Built-in rule was replaced\"); } catch (IllegalStateException expected) {}\n"
