@@ -347,4 +347,13 @@ public class RuntimeCoreTest {
         store.setEntry(file, "count", "2");
         assertArrayEquals(text.replace("count 1", "count 2").getBytes("UTF-8"), java.nio.file.Files.readAllBytes(file));
     }
+
+    @Test
+    public void lastCaseVariantWins() throws Exception {
+        Path file = tmp.newFile().toPath();
+        java.nio.file.Files.write(file, Arrays.asList("count 1", "Count 2", "count 3"));
+        LosslessCarpetConfStore.ParsedConf parsed = new LosslessCarpetConfStore().read(file);
+        assertEquals(Collections.singletonMap("count", "3"), parsed.allEntries());
+        assertEquals(parsed.allEntries(), parsed.activeEntries(k -> k.equalsIgnoreCase("count")));
+    }
 }

@@ -33,8 +33,11 @@ public final class LosslessCarpetConfStore {
 
         public Map<String, String> activeEntries(Predicate<String> isActiveRule) {
             Map<String, String> out = new LinkedHashMap<>();
+            Map<String, String> spellings = new LinkedHashMap<>();
             for (ConfLine line : lines) {
                 if (line.key != null && isActiveRule.test(line.key)) {
+                    String previous = spellings.put(line.key.toLowerCase(Locale.ENGLISH), line.key);
+                    if (previous != null) out.remove(previous);
                     out.put(line.key, line.value);
                 }
             }
@@ -42,13 +45,7 @@ public final class LosslessCarpetConfStore {
         }
 
         public Map<String, String> allEntries() {
-            Map<String, String> out = new LinkedHashMap<>();
-            for (ConfLine line : lines) {
-                if (line.key != null) {
-                    out.put(line.key, line.value);
-                }
-            }
-            return out;
+            return activeEntries(key -> true);
         }
     }
 
