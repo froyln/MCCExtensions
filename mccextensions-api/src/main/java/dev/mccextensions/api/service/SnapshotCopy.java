@@ -49,7 +49,7 @@ final class SnapshotCopy implements AutoCloseable {
         }
         try (Stream<Path> paths = Files.walk(world)) {
             for (Path source : (Iterable<Path>) paths::iterator) {
-                if (world.equals(source) || "session.lock".equals(source.getFileName().toString())) continue;
+                if (world.equals(source) || world.resolve("session.lock").equals(source)) continue;
                 if (Files.isSymbolicLink(source)) throw new IOException("Cannot snapshot symbolic link: " + source);
                 Files.copy(source, directory.resolve(world.relativize(source)));
             }

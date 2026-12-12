@@ -38,4 +38,16 @@ public class SnapshotTest {
         assertFalse(Files.exists(copy.get()));
         assertArrayEquals(new byte[]{2}, Files.readAllBytes(level));
     }
+
+    @Test
+    public void retainNestedSessionFiles() throws Exception {
+        Path world = tmp.newFolder().toPath();
+        Files.createFile(world.resolve("session.lock"));
+        Files.createFile(Files.createDirectory(world.resolve("ext")).resolve("session.lock"));
+        WorldSaveService service = action -> action.run(world);
+        service.withConsistentSnapshotAsync(copy -> {
+            assertFalse(Files.exists(copy.resolve("session.lock")));
+            assertTrue(Files.exists(copy.resolve("ext/session.lock")));
+        }).get(5, TimeUnit.SECONDS);
+    }
 }
