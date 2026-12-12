@@ -337,6 +337,11 @@ public final class MCCExtensionsRuntime {
         loadedExtensions.clear();
     }
 
+    private void ensureActive(RegistrationTransaction tx) {
+        tx.ensureActive();
+        if (shutdownDone.get()) throw new IllegalStateException("Runtime is stopping");
+    }
+
     private ExtensionContext createContext(ExtensionMetadata meta, RegistrationTransaction tx) throws IOException {
         Path extDataDir = homeDir.resolve("data").resolve(meta.id());
         Files.createDirectories(configDir);
@@ -347,7 +352,7 @@ public final class MCCExtensionsRuntime {
             @Override
             public <T> RuleHandle<T> register(RuleDefinition<T> definition) {
                 synchronized (tx) {
-                    tx.ensureActive();
+                    ensureActive(tx);
                     RuleHandle<T> handle = ruleRegistry.register(meta.id(), definition);
                     tx.recordUndo(() -> ruleRegistry.unregister(definition.name()));
                     return handle;
@@ -362,7 +367,7 @@ public final class MCCExtensionsRuntime {
 
         CommandRegistry scopedCommands = spec -> {
             synchronized (tx) {
-                tx.ensureActive();
+                ensureActive(tx);
                 Runnable undo = bridge.registerCommand(spec);
                 tx.recordUndo(undo);
             }
@@ -372,7 +377,7 @@ public final class MCCExtensionsRuntime {
             @Override
             public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
                 synchronized (tx) {
-                    tx.ensureActive();
+                    ensureActive(tx);
                     Subscription sub = eventBus.subscribe(eventType, listener);
                     tx.recordUndo(sub::unsubscribe);
                     return sub;
@@ -383,7 +388,7 @@ public final class MCCExtensionsRuntime {
         Scheduler scopedScheduler = new Scheduler() {
             @Override public TaskHandle runAsync(Runnable task) {
                 synchronized (tx) {
-                    tx.ensureActive();
+                    ensureActive(tx);
                     TaskHandle h = scheduler.runAsync(task);
                     tx.recordUndo(h::cancel);
                     return h;
@@ -391,7 +396,7 @@ public final class MCCExtensionsRuntime {
             }
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
                 synchronized (tx) {
-                    tx.ensureActive();
+                    ensureActive(tx);
                     TaskHandle h = scheduler.scheduleAsync(task, delayMillis);
                     tx.recordUndo(h::cancel);
                     return h;
@@ -399,7 +404,7 @@ public final class MCCExtensionsRuntime {
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
                 synchronized (tx) {
-                    tx.ensureActive();
+                    ensureActive(tx);
                     TaskHandle h = scheduler.scheduleRepeatingTicks(task, initialDelayTicks, periodTicks);
                     tx.recordUndo(h::cancel);
                     return h;
@@ -413,13 +418,13 @@ public final class MCCExtensionsRuntime {
             }
             @Override public void requestShutdown() {
                 synchronized (tx) {
-                    tx.ensureActive();
+                    ensureActive(tx);
                     bridge.lifecycle().requestShutdown();
                 }
             }
             @Override public void requestStagedRestore(Path archive, String world, boolean backup) {
                 synchronized (tx) {
-                    tx.ensureActive();
+                    ensureActive(tx);
                     bridge.lifecycle().requestStagedRestore(archive, world, backup);
                 }
             }

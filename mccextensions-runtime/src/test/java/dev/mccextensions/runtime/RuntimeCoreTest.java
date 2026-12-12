@@ -529,4 +529,26 @@ public class RuntimeCoreTest {
         registry.resetToCreative(true);
         assertEquals("5", registry.get("commandLimit"));
     }
+
+    @Test
+    public void shutdownInvalidatesCommittedContext() throws Exception {
+        Path root = tmp.newFolder().toPath();
+        dev.mccextensions.api.adapter.AdapterConfig config =
+                new dev.mccextensions.api.adapter.AdapterConfig(root, root, false, false, false, null);
+        MCCExtensionsRuntime runtime = new MCCExtensionsRuntime(root, root, root, null, false, null, config, null);
+        RegistrationTransaction tx = new RegistrationTransaction("demo");
+        java.lang.reflect.Method create = MCCExtensionsRuntime.class.getDeclaredMethod(
+                "createContext", ExtensionMetadata.class, RegistrationTransaction.class);
+        create.setAccessible(true);
+        ExtensionMetadata meta = mockExt("demo", "1.0.0", Collections.emptyMap(),
+                Collections.emptyList(), Collections.emptyList()).metadata();
+        dev.mccextensions.api.ExtensionContext context = (dev.mccextensions.api.ExtensionContext)
+                create.invoke(runtime, meta, tx);
+        tx.commit();
+        runtime.onServerStopping("test");
+        assertThrows(IllegalStateException.class, () ->
+                context.rules().register(RuleDefinition.bool("lateRule", false).desc("Late").build()));
+        assertThrows(IllegalStateException.class, context.lifecycle()::requestShutdown);
+        assertFalse(context.rules().hasRule("lateRule"));
+    }
 }
