@@ -24,13 +24,13 @@ handler: vanilla_handler
 
 1. **Normal MCDR `stop`**: MCDR sends `stop\n` -> Launcher forwards to child -> child flushes worlds and exits `0` -> Launcher exits `0`.
 2. **`SIGTERM` / `SIGINT` to Launcher**: Launcher shutdown hook sends `stop\n` + loopback control-socket `SHUTDOWN`, waits `gracefulShutdownTimeoutSeconds`, then escalates to `SIGTERM` -> `SIGKILL`.
-3. **Hard `SIGKILL` to Launcher (e.g., MCDR kill or crash)**: Both the child's stdin pipe and the loopback `ControlSocketServer` close immediately. The child agent's `ParentLivenessWatchdog` detects EOF and invokes `MinecraftServer.initiateShutdown()` (with a 15-second hard-halt fallback), ensuring zero orphaned Kisde-Carpet processes remain.
+3. **Hard `SIGKILL` to Launcher (e.g., MCDR kill or crash)**: Both the child's stdin pipe and the loopback `ControlSocketServer` close immediately. The child agent's `ParentLivenessWatchdog` detects EOF and invokes `MinecraftServer.initiateShutdown()` (with a 15-second hard-halt fallback), ensuring zero orphaned Carpet processes remain.
 
 ## Verification Checklist
 
 After stopping or killing MCDR:
 
 ```bash
-pgrep -af Kisde-Carpet   # Must return nothing
+pgrep -af '[s]erver[.]jar'   # Must return nothing
 ss -tlnp | grep 25565    # Port must be unbound
 ```

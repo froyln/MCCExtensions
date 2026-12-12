@@ -1,6 +1,6 @@
 # Real `/carpet` Rules Guide
 
-MCCExtensions integrates extension rules directly into Kisde-Carpet's `CarpetSettings`, `/carpet`, tab completion, `world/carpet.conf`, and `CarpetClient` sync.
+MCCExtensions integrates extension rules directly into Carpet's `CarpetSettings`, `/carpet`, tab completion, `world/carpet.conf`, and `CarpetClient` sync.
 
 ## Registration Timing
 
@@ -13,7 +13,7 @@ Extension `onInitialize(ExtensionContext)` runs **before** `CarpetSettings.apply
 - `RuleDefinition.decimal(name, defaultValue)`
 - `RuleDefinition.string(name, defaultValue)`
 - `RuleDefinition.enumeration(name, EnumClass.class, defaultValue)`
-- `RuleDefinition.commandPermission(name, defaultLevel)` — standard Kisde-Carpet permission rule (`"true"`, `"false"`, `"ops"`, `"0"`..`"4"`).
+- `RuleDefinition.commandPermission(name, defaultLevel)` — standard Carpet permission rule (`"true"`, `"false"`, `"ops"`, `"0"`..`"4"`).
 
 ## Options, Validators, Presets, and Categories
 

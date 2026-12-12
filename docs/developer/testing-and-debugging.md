@@ -26,11 +26,16 @@ Verifies:
 
 ## 3. Live Dev Server & Remote JDWP Debugging
 
+Set the server path in `build.gradle`:
+
+```groovy
+mccextensions {
+    serverJar.set(file('/path/to/server.jar'))
+}
+```
+
 ```bash
-./gradlew runDevServer \
-  -PmccextensionsLauncherJar=/path/to/mccextensions.jar \
-  -PkisdeJar=/path/to/Kisde-Carpet-1.12.2.jar \
-  -Pdebug=true
+./gradlew runDevServer -PmccextensionsLauncherJar=/path/to/mccextensions.jar -Pdebug=true
 ```
 
 Runs a disposable `.dev-server/` with `verifyBytecode: true`, `failurePolicy: fail-fast`, and JDWP listening on port `5005`.

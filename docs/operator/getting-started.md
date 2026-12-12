@@ -2,8 +2,8 @@
 
 ## Requirements
 
-- **Java 8 (OpenJDK 8 / Temurin 8)** for running Kisde-Carpet 1.12.2 (e.g., `/usr/lib/jvm/java-8-openjdk/bin/java`).
-- An unmodified **Kisde-Carpet 1.12.2** server JAR.
+- **Java 8 (OpenJDK 8 / Temurin 8)** for running Carpet 1.12.2 (e.g., `/usr/lib/jvm/java-8-openjdk/bin/java`).
+- An executable **Carpet 1.12.2** server JAR recognized by the installed adapter.
 
 ## Default Directory Layout
 
@@ -20,7 +20,7 @@ my-mc-server/
 │   ├── cache/                          # Runtime lockfile and temporary bootstrap files
 │   └── logs/                           # Launcher diagnostic logs
 └── server/
-    ├── Kisde-Carpet-1.12.2.jar         # UNMODIFIED on disk
+    ├── server.jar         # UNMODIFIED on disk
     ├── eula.txt
     ├── server.properties
     └── world/
@@ -33,7 +33,7 @@ my-mc-server/
    mkdir -p mccextensions server
    java -jar mccextensions/mccextensions.jar init --home mccextensions
    ```
-2. Place your Kisde-Carpet 1.12.2 JAR into `server/` (or edit `server.directory` and `server.jar` in `mccextensions/config.yml` to point at an existing server directory).
+2. Place your executable Carpet JAR at `server/server.jar`. Set `server.jar` in `mccextensions/config.yml` to `server.jar`, or use your actual filename. Adjust `server.directory` for an existing installation.
 3. Verify your Java 8 path and server JAR compatibility before launching:
    ```bash
    java -jar mccextensions/mccextensions.jar doctor --home mccextensions
@@ -45,9 +45,9 @@ my-mc-server/
 
 ## Starting Without MCCExtensions (Direct Launch)
 
-MCCExtensions **never modifies** your Kisde-Carpet JAR on disk. To start the exact same server directly without MCCExtensions or any extensions:
+MCCExtensions **never modifies** your Carpet JAR on disk. To start the exact same server directly without MCCExtensions or any extensions:
 
 ```bash
 cd server
-/usr/lib/jvm/java-8-openjdk/bin/java -Xms2G -Xmx4G -jar Kisde-Carpet-1.12.2.jar nogui
+/usr/lib/jvm/java-8-openjdk/bin/java -Xms2G -Xmx4G -jar server.jar nogui
 ```

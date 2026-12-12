@@ -30,7 +30,7 @@ ctx.commands().register(
 
 ## Permission Rules
 
-Setting `.permissionRule("commandMyCmd")` evaluates Kisde-Carpet's permission syntax:
+Setting `.permissionRule("commandMyCmd")` evaluates Carpet's permission syntax:
 - `"true"` or `"0"`: allowed for all players and console.
 - `"false"`: disabled for everyone.
 - `"ops"`: requires OP level `2` (`sender.hasPermission(2, name)`).

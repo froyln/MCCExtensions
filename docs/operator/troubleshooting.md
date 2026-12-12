@@ -14,7 +14,7 @@ Set `adapter.verifyBytecode: true` in `config.yml` to run ASM structural and `Ba
 ## Verifying the Server JAR Was Not Modified
 
 ```bash
-sha256sum server/Kisde-Carpet-1.12.2.jar
+sha256sum server/server.jar
 ```
 
 The checksum before and after any MCCExtensions run is always identical.

@@ -66,12 +66,18 @@ public final class MyExtension implements Extension {
 
 `mccextensions-testkit` (`MockServerHarness`) tests rules, validators, `carpet.conf` persistence, commands, tab completion, and rollback in under a second.
 
-## 5. Run Live Against Kisde-Carpet 1.12.2
+## 5. Run Live Against Carpet 1.12.2
+
+Set the server path in `build.gradle`:
+
+```groovy
+mccextensions {
+    serverJar.set(file('/path/to/server.jar'))
+}
+```
 
 ```bash
-./gradlew runDevServer \
-  -PmccextensionsLauncherJar=/path/to/mccextensions.jar \
-  -PkisdeJar=/path/to/Kisde-Carpet-1.12.2.jar
+./gradlew runDevServer -PmccextensionsLauncherJar=/path/to/mccextensions.jar
 ```
 
 Add `-Pdebug=true` to attach a remote JDWP debugger on port `5005`.

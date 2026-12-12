@@ -19,4 +19,4 @@ Declare required or optional capabilities in `mccextension.json` and access them
 ## Chunk Pregeneration vs. Engine Algorithm Replacement
 
 - **Chunk pregeneration** orchestrates vanilla `ChunkProviderServer` APIs from `TickEvent` with a per-tick time budget. It does not change vanilla mechanics.
-- **Engine algorithm replacement** (lighting, chunk I/O serialization, redstone dust) touches hot-path vanilla internals. Extensions **must not** inject raw ASM; instead, algorithm replacements must implement an adapter-owned `AlgorithmProvider` SPI, declare an exclusive slot in `exclusiveSlots`, document any vanilla/Threadstone parity deviations, and pass headless `/tick warp` MSPT/GC/parity benchmarks against baseline Kisde-Carpet.
+- **Engine algorithm replacement** (lighting, chunk I/O serialization, redstone dust) touches hot-path vanilla internals. Extensions **must not** inject raw ASM; instead, algorithm replacements must implement an adapter-owned `AlgorithmProvider` SPI, declare an exclusive slot in `exclusiveSlots`, document any vanilla/Threadstone parity deviations, and pass headless `/tick warp` MSPT/GC/parity benchmarks against baseline Carpet.

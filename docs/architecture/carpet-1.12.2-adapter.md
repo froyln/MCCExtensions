@@ -1,9 +1,9 @@
-# Kisde-Carpet 1.12.2 Adapter (`kisde-carpet-1.12.2`)
+# Carpet 1.12.2 Adapter
 
-## 2-Tier Build Fingerprinting (`Kisde1122Fingerprint`)
+## 2-Tier Build Fingerprinting
 
-1. **Tier 1 (Known SHA-256 Registry)**: `known-builds.json` maps verified Kisde-Carpet 1.12.2 JAR SHA-256 hashes to exact build labels.
-2. **Tier 2 (Structural Bytecode Contract)**: Inspects `net/minecraft/server/MinecraftServer` (`getServerModName() == "Kisde-Carpet"`, `u/x/C`), `carpet/CarpetServer`, `carpet/CarpetSettings`, `RuleCategory.KISDE`, `CarpetCommands`, `LoggerRegistry`, and 1.12.2 Notch targets (`nz`, `bj`, `pa`, `pl`).
+1. **Tier 1 (Known SHA-256 Registry)**: `known-builds.json` maps verified Carpet 1.12.2 JAR SHA-256 hashes to exact build labels.
+2. **Tier 2 (Structural bytecode contract)** checks server identity, rule categories and the expected class and method signatures for this fork. A matching Minecraft version alone is insufficient.
 
 ## Transformed Classes
 

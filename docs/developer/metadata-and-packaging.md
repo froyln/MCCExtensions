@@ -20,9 +20,7 @@ Every extension JAR must include `mccextension.json` at the JAR root:
     "required": ["carpet.rules", "commands", "events.chat", "events.player", "scheduler"],
     "optional": ["events.broadcast"]
   },
-  "adapters": {
-    "kisde-carpet-1.12.2": ">=1.0.0 <2.0.0"
-  },
+  "adapters": {},
   "dependencies": {
     "required": {},
     "optional": {}

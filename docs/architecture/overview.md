@@ -12,17 +12,17 @@ MCCExtensions Launcher JVM (mccextensions.jar, Java 8)
   - Spawns child JVM with CWD = serverDir and -javaagent:mccextensions-agent.jar=<bootstrap>
         |  spawn + stdin + control          ^ stdout/stderr + exit code
         v                                   |
-Child Server JVM (Java 8, -jar Kisde-Carpet-1.12.2.jar)
+Child Server JVM (Java 8, -jar server.jar)
   [1] mccextensions-agent  (Premain, relocated ASM, TransformAudit, ParentLivenessWatchdog)
-  [2] adapter-kisde-1.12.2 (Notch mappings, 10 ASM patches, KisdeServerBridge)
+  [2] Carpet adapter (Notch mappings, 10 ASM patches, server bridge)
   [3] mccextensions-runtime (DAG resolver, ExtensionClassLoader, RegistrationTransaction,
                              ExtensionRuleRegistry, LosslessCarpetConfStore)
-  [4] Unmodified Kisde-Carpet 1.12.2 server JAR (transformed in memory only)
+  [4] Unmodified Carpet 1.12.2 server JAR (transformed in memory only)
 ```
 
 ## Classloader Boundaries
 
-- **AppClassLoader**: `MinecraftServer`, `carpet.*`, `mccextensions-agent`, `mccextensions-api`, `mccextensions-runtime`, `adapter-kisde-carpet-1.12.2`.
+- **AppClassLoader**: `MinecraftServer`, `carpet.*`, `mccextensions-agent`, `mccextensions-api`, `mccextensions-runtime`, the Carpet adapter.
 - **Per-Extension `ExtensionClassLoader`**:
   - Parent-first: JDK, SLF4J/Log4j, Gson, `dev.mccextensions.api.*`.
   - Blocked: `dev.mccextensions.{runtime,agent,adapter}.*`, `mccextensions.shaded.*`, `carpet.*`, `net.minecraft.*`, Notch root classes.

@@ -9,7 +9,7 @@ schemaVersion: 1
 
 server:
   directory: "../server"              # Relative to mccextensions/ or absolute path
-  jar: "Kisde-Carpet-1.12.2.jar"      # Relative to server.directory or absolute path
+  jar: "server.jar"      # Relative to server.directory or absolute path
   args: ["nogui"]                     # Passed verbatim after -jar <jar>
 
 jvm:
@@ -19,7 +19,7 @@ jvm:
   extraArgs: []                       # Additional JVM options (GC flags, encoding, JDWP)
 
 adapter:
-  id: "auto"                          # "auto" or explicit adapter id ("kisde-carpet-1.12.2")
+  id: "auto"                          # "auto" or explicit adapter id
   strictVerification: true            # Abort (exit 3) if any mandatory transform anchor fails
   verifyBytecode: false               # Run ASM structural + BasicVerifier check on transformed classes
   syncExtensionRulesToClient: true    # Include extension rules in CarpetClient GUI_ALL_DATA sync
@@ -50,11 +50,11 @@ You do not need to move an existing server into `server/`. Set absolute paths in
 ```yaml
 server:
   directory: "/srv/minecraft/tech-smp"
-  jar: "Kisde-Carpet-1.12.2-end-portal-fix.jar"
+  jar: "server.jar"
 ```
 
 Or pass one-off CLI overrides:
 
 ```bash
-java -jar mccextensions.jar run --server-dir /srv/minecraft/tech-smp --server-jar Kisde-Carpet-1.12.2-end-portal-fix.jar
+java -jar mccextensions.jar run --server-dir /srv/minecraft/tech-smp --server-jar server.jar
 ```

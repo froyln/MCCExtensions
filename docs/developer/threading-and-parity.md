@@ -18,4 +18,4 @@ Technical 1.12.2 servers rely on deterministic mechanics including:
 Therefore:
 - Diagnostic extensions (e.g. using `ChunkMapTelemetryCapability`) **must** remain strictly read-only and never alter map load factors or iteration order.
 - High-level chunk pregeneration (`ChunkPregenCapability`) must run within a bounded per-tick MSPT budget and never spawn unsynchronized background writes into `ChunkProviderServer`.
-- Any engine algorithm replacement (`AlgorithmProvider`) must declare an exclusive slot in `mccextension.json` (`exclusiveSlots`), document every deviation from vanilla/Threadstone parity, and provide reproducible `/tick warp` MSPT/GC/parity benchmarks against baseline Kisde-Carpet.
+- Any engine algorithm replacement (`AlgorithmProvider`) must declare an exclusive slot in `mccextension.json` (`exclusiveSlots`), document every deviation from vanilla/Threadstone parity, and provide reproducible `/tick warp` MSPT/GC/parity benchmarks against baseline Carpet.

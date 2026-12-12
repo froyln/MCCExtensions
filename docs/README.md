@@ -1,6 +1,6 @@
 # MCCExtensions Documentation
 
-Welcome to the documentation for **MCCExtensions** — the standalone Java 8 launcher, in-memory Java agent, Kisde-Carpet 1.12.2 adapter, and extension ecosystem for Minecraft servers.
+Welcome to the documentation for **MCCExtensions** — the standalone Java 8 launcher, in-memory Java agent, Carpet 1.12.2 adapter, and extension ecosystem for Minecraft servers.
 
 ## Reading Routes
 
@@ -9,7 +9,7 @@ Welcome to the documentation for **MCCExtensions** — the standalone Java 8 lau
 2. [Configuration Reference](operator/configuration.md) — every `config.yml` option, external server paths, JVM flags, and lifecycle settings
 3. [CLI Reference](operator/cli-reference.md) — all `mccextensions.jar` commands, flags, and exit codes (`0`, `1`, `2`, `3`, `4`, `75`)
 4. [Managing Extensions](operator/managing-extensions.md) — installing, verifying, listing, removing, and lossless `carpet.conf` preservation
-5. [Optional Built-In Features (`/rng`)](operator/built-in-features.md) — disabling or delegating built-in Kisde-Carpet features during managed launches
+5. [Optional Built-In Features (`/rng`)](operator/built-in-features.md) — disabling or delegating built-in Carpet features during managed launches
 6. [MCDReforged Integration](operator/mcdreforged-integration.md) — running MCCExtensions under MCDR (`vanilla_handler`, console passthrough, orphan-free shutdown)
 7. [Troubleshooting](operator/troubleshooting.md) — diagnosing exit codes, incompatible server JARs, Java versions, and bytecode verification
 
@@ -26,8 +26,8 @@ Welcome to the documentation for **MCCExtensions** — the standalone Java 8 lau
 ### Core Contributors & Adapter Authors
 1. [Architecture Overview](architecture/overview.md) — process diagram, directory layout, responsibility map, and classloader boundaries
 2. [Java Agent & Bytecode Pipeline](architecture/agent-and-bytecode.md) — `Premain`, relocated ASM, `JarInspectingClassWriter`, `TransformAudit`, and `ParentLivenessWatchdog`
-3. [Kisde-Carpet 1.12.2 Adapter](architecture/kisde-carpet-1.12.2-adapter.md) — 2-tier fingerprinting, Notch mappings, patches, and lossless `carpet.conf`
-4. [Writing a New Server Adapter](architecture/writing-a-new-adapter.md) — implementing `ServerAdapter` SPI for future Kisde-Carpet revisions or other servers
+3. [Carpet 1.12.2 Adapter](architecture/carpet-1.12.2-adapter.md) — 2-tier fingerprinting, Notch mappings, patches, and lossless `carpet.conf`
+4. [Writing a New Server Adapter](architecture/writing-a-new-adapter.md) — implementing `ServerAdapter` SPI for future Carpet revisions or other servers
 5. [Architecture Decisions (ADRs)](architecture/architecture-decisions.md) — verified repository evidence, blockers, and resolved tradeoffs
 
 ## Ecosystem Repositories
