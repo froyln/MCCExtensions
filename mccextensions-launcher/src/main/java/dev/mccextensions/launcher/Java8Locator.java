@@ -37,6 +37,7 @@ public final class Java8Locator {
             if (candidate.contains("/") || candidate.contains("\\")) {
                 Path p = Paths.get(candidate);
                 if (!Files.isExecutable(p)) continue;
+                candidate = p.toAbsolutePath().toString();
             }
             String version = detectVersion(candidate);
             if (version == null) continue;

@@ -243,4 +243,13 @@ public class LauncherTest {
             Files.deleteIfExists(home);
         }
     }
+
+    @Test
+    public void resolveRelativeJavaExecutable() throws Exception {
+        Path cwd = java.nio.file.Paths.get("").toAbsolutePath();
+        Path exe = java.nio.file.Paths.get(System.getProperty("java.home"), "bin", "java");
+        String resolved = Java8Locator.resolveJava8(cwd.relativize(exe).toString(), true);
+        assertTrue(java.nio.file.Paths.get(resolved).isAbsolute());
+        assertTrue(Files.isSameFile(exe, java.nio.file.Paths.get(resolved)));
+    }
 }
