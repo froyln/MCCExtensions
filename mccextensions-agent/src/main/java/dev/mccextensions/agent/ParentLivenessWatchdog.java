@@ -66,7 +66,6 @@ public final class ParentLivenessWatchdog {
                 } catch (Throwable ignored) {
                 }
             }
-            rt.onServerStopping(reason);
         }
         if (!disconnected) return;
         // Fallback hard-exit timer if the server thread was blocked during early boot or hung
