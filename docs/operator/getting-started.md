@@ -51,3 +51,7 @@ MCCExtensions **never modifies** your Kisde-Carpet JAR on disk. To start the exa
 cd server
 /usr/lib/jvm/java-8-openjdk/bin/java -Xms2G -Xmx4G -jar Kisde-Carpet-1.12.2.jar nogui
 ```
+
+### Restores across filesystems
+
+When the launcher rollback directory and the world are on different filesystems, the launcher keeps the previous world in `.mccextensions-rollback/` beside the world directory. The launcher logs this location before the swap.

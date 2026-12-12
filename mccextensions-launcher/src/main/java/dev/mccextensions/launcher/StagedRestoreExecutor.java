@@ -99,6 +99,10 @@ public final class StagedRestoreExecutor {
             if (Files.exists(worldDir)) {
                 Path parent = preBackup ? homeDir.resolve("rollback") : worldDir.getParent();
                 Files.createDirectories(parent);
+                if (preBackup && !Files.getFileStore(parent).equals(Files.getFileStore(worldDir.getParent()))) {
+                    parent = Files.createDirectories(worldDir.getParent().resolve(".mccextensions-rollback"));
+                    System.err.println("[MCCExtensions] Keeping rollback on the world filesystem in " + parent);
+                }
                 previous = parent.resolve("pre-restore-" + Instant.now().toEpochMilli());
                 Files.move(worldDir, previous);
             }

@@ -215,4 +215,32 @@ public class LauncherTest {
             assertTrue(Files.exists(manifest));
         }
     }
+
+    @Test
+    public void restoreAcrossFileStores() throws Exception {
+        Path server = tmp.newFolder().toPath();
+        Path other = java.nio.file.Paths.get("/dev/shm");
+        org.junit.Assume.assumeTrue(Files.isDirectory(other) && Files.isWritable(other)
+                && !Files.getFileStore(other).equals(Files.getFileStore(server)));
+        Path home = Files.createTempDirectory(other, "mcce-test-");
+        try {
+            Files.createDirectories(server.resolve("world"));
+            Files.createFile(server.resolve("world/old"));
+            Path archive = server.resolve("backup.zip");
+            try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+                zip.putNextEntry(new ZipEntry("level.dat"));
+                zip.write(levelData());
+            }
+            String json = "{\"backupArchive\":\"" + archive + "\"}";
+            Files.write(server.resolve(StagedRestoreExecutor.MANIFEST_FILE), json.getBytes(StandardCharsets.UTF_8));
+            assertTrue(StagedRestoreExecutor.applyWhileLocked(home, server));
+            assertTrue(Files.exists(server.resolve("world/level.dat")));
+            try (java.util.stream.Stream<Path> backups = Files.list(server.resolve(".mccextensions-rollback"))) {
+                assertTrue(backups.anyMatch(p -> Files.exists(p.resolve("old"))));
+            }
+        } finally {
+            Files.deleteIfExists(home.resolve("rollback"));
+            Files.deleteIfExists(home);
+        }
+    }
 }
