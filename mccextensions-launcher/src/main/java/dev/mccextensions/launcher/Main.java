@@ -149,7 +149,7 @@ public final class Main {
 
     public static ExtensionMetadata verifyExtensionJar(Path jar) throws IOException {
         try (JarFile jf = new JarFile(jar.toFile())) {
-            return ExtensionMetadata.inspectJar(jf);
+            return ExtensionMetadata.verifyJar(jf);
         }
     }
 

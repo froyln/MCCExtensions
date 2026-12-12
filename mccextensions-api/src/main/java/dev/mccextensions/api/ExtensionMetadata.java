@@ -27,6 +27,44 @@ public final class ExtensionMetadata {
             "dev/mccextensions/runtime/", "dev/mccextensions/agent/", "dev/mccextensions/adapter/"
     );
 
+    public static ExtensionMetadata verifyJar(JarFile jar) throws IOException {
+        ExtensionMetadata metadata = inspectJar(jar);
+        String name = metadata.entrypoint();
+        class EntryLoader extends ClassLoader {
+            EntryLoader() { super(Extension.class.getClassLoader()); }
+
+            @Override protected Class<?> findClass(String binaryName) throws ClassNotFoundException {
+                JarEntry entry = jar.getJarEntry(binaryName.replace('.', '/') + ".class");
+                if (entry == null) throw new ClassNotFoundException(binaryName);
+                try (InputStream in = jar.getInputStream(entry)) {
+                    java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                    return defineClass(binaryName, bytes.toByteArray(), 0, bytes.size());
+                } catch (IOException e) {
+                    throw new ClassNotFoundException(binaryName, e);
+                }
+            }
+        }
+        try {
+            Class<?> type = new EntryLoader().findClass(name);
+            if (!Extension.class.isAssignableFrom(type) || java.lang.reflect.Modifier.isAbstract(type.getModifiers())
+                    || !java.lang.reflect.Modifier.isPublic(type.getModifiers())) {
+                throw new IllegalStateException(name + " must be a public concrete Extension");
+            }
+            type.getConstructor();
+        } catch (NoClassDefFoundError missing) {
+            // External dependency classes are only available at runtime.
+            if (metadata.dependencies().required().isEmpty() && metadata.dependencies().optional().isEmpty()) {
+                throw new IllegalStateException("Missing entrypoint dependency for " + name, missing);
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            throw new IllegalStateException("Cannot load " + name + " with a public no-argument constructor", e);
+        }
+        return metadata;
+    }
+
     public static ExtensionMetadata inspectJar(JarFile jf) throws IOException {
         JarEntry descriptor = jf.getJarEntry("mccextension.json");
         if (descriptor == null) throw new IllegalArgumentException("Missing mccextension.json in " + jf.getName());

@@ -31,7 +31,7 @@ public abstract class VerifyExtensionJarTask extends DefaultTask {
     public void verify() {
         File jar = getExtensionJar().get().getAsFile();
         try (JarFile jf = new JarFile(jar)) {
-            ExtensionMetadata.inspectJar(jf);
+            ExtensionMetadata.verifyJar(jf);
             Enumeration<JarEntry> entries = jf.entries();
             while (entries.hasMoreElements()) {
                 JarEntry entry = entries.nextElement();
