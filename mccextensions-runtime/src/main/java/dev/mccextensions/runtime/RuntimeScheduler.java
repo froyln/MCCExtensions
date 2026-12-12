@@ -2,8 +2,10 @@ package dev.mccextensions.runtime;
 
 import dev.mccextensions.api.service.Scheduler;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.TreeMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -20,7 +22,12 @@ public final class RuntimeScheduler implements Scheduler {
         return t;
     });
 
-    private final List<TickTask> tickTasks = new CopyOnWriteArrayList<>();
+    private static final Comparator<TickTask> REGISTRATION_ORDER = Comparator.comparingLong(t -> t.order);
+    private final TreeMap<Long, List<TickTask>> deadlines = new TreeMap<>();
+    private final AtomicBoolean cancellations = new AtomicBoolean();
+    private List<TickTask> everyTick = new ArrayList<>();
+    private long tick;
+    private long sequence;
 
     @Override
     public TaskHandle runAsync(Runnable task) {
@@ -35,32 +42,52 @@ public final class RuntimeScheduler implements Scheduler {
     }
 
     @Override
-    public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
+    public synchronized TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
         if (periodTicks <= 0) {
             throw new IllegalArgumentException("periodTicks must be > 0");
         }
-        TickTask tt = new TickTask(task, Math.max(0, initialDelayTicks), periodTicks);
-        tickTasks.add(tt);
+        TickTask tt = new TickTask(task, sequence++, periodTicks, cancellations);
+        enqueue(tick + 1 + Math.max(0, initialDelayTicks), tt);
         return tt;
     }
 
+    private void enqueue(long due, TickTask task) {
+        deadlines.computeIfAbsent(due, ignored -> new ArrayList<>()).add(task);
+    }
+
     public void onServerTick() {
-        for (TickTask tt : tickTasks) {
-            if (tt.isCancelled()) {
-                tickTasks.remove(tt);
-                continue;
-            }
-            if (tt.remainingTicks <= 0) {
-                runSafe(tt.task);
-                tt.remainingTicks = tt.periodTicks - 1;
-            } else {
-                tt.remainingTicks--;
-            }
+        for (TickTask tt : collectDueTasks()) {
+            if (!tt.isCancelled()) runSafe(tt.task);
         }
     }
 
-    public void shutdown() {
-        tickTasks.clear();
+    private synchronized List<TickTask> collectDueTasks() {
+        tick++;
+        if (cancellations.get()) {
+            cancellations.set(false);
+            everyTick.removeIf(TickTask::isCancelled);
+            deadlines.values().removeIf(tasks -> {
+                tasks.removeIf(TickTask::isCancelled);
+                return tasks.isEmpty();
+            });
+        }
+        if (deadlines.isEmpty() || deadlines.firstKey() > tick) return everyTick;
+
+        List<TickTask> due = deadlines.pollFirstEntry().getValue();
+        // Tasks with different periods can reach the same tick in any order.
+        due.addAll(everyTick);
+        due.sort(REGISTRATION_ORDER);
+        everyTick.clear();
+        for (TickTask tt : due) {
+            if (tt.periodTicks == 1) everyTick.add(tt);
+            else enqueue(tick + tt.periodTicks, tt);
+        }
+        return due;
+    }
+
+    public synchronized void shutdown() {
+        deadlines.clear();
+        everyTick = new ArrayList<>();
         asyncExecutor.shutdownNow();
     }
 
@@ -83,16 +110,18 @@ public final class RuntimeScheduler implements Scheduler {
     private static final class TickTask implements TaskHandle {
         final Runnable task;
         final int periodTicks;
-        int remainingTicks;
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final AtomicBoolean cancellations;
+        final long order;
+        volatile boolean cancelled;
 
-        TickTask(Runnable task, int initialDelayTicks, int periodTicks) {
+        TickTask(Runnable task, long order, int periodTicks, AtomicBoolean cancellations) {
             this.task = task;
-            this.remainingTicks = initialDelayTicks;
+            this.order = order;
+            this.cancellations = cancellations;
             this.periodTicks = periodTicks;
         }
 
-        @Override public void cancel() { cancelled.set(true); }
-        @Override public boolean isCancelled() { return cancelled.get(); }
+        @Override public void cancel() { cancelled = true; cancellations.set(true); }
+        @Override public boolean isCancelled() { return cancelled; }
     }
 }

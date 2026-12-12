@@ -228,6 +228,7 @@ public final class MCCExtensionsRuntime {
                 loadedExtensions.add(new LoadedExtension(meta, instance, cl, tx));
                 loadersById.put(meta.id(), cl);
                 System.out.println("[MCCExtensions] Initialized extension " + meta.id() + " v" + meta.version());
+                tx.commit();
             } catch (Throwable t) {
                 tx.rollback();
                 closeQuietly(cl);

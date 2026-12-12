@@ -74,8 +74,9 @@ public final class TransformAudit {
         }
         if (!missing.isEmpty()) {
             String msg = "Missing hooks in " + patch.targetInternalName() + ": " + missing;
+            if (!patch.required()) throw new IllegalStateException(msg);
             recordFailure(patch.targetInternalName(), msg);
-            if (strict && patch.required()) {
+            if (strict) {
                 throw new IllegalStateException(msg);
             }
         }

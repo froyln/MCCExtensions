@@ -5,6 +5,7 @@ import dev.mccextensions.api.rule.RuleCategoryTag;
 import dev.mccextensions.api.rule.RuleDefinition;
 import dev.mccextensions.api.rule.RuleHandle;
 import dev.mccextensions.api.rule.ValidationResult;
+import dev.mccextensions.api.service.Scheduler.TaskHandle;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -20,6 +21,95 @@ import static org.junit.Assert.*;
 public class RuntimeCoreTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
+
+    @Test
+    public void committedRegistrationsStayActiveAfterInitialization() {
+        RegistrationTransaction tx = new RegistrationTransaction("test");
+        StringBuilder undone = new StringBuilder();
+        tx.recordUndo(() -> undone.append("init"));
+        tx.commit();
+        tx.recordUndo(() -> undone.append("later"));
+        tx.rollback();
+        assertEquals("", undone.toString());
+    }
+
+    @Test
+    public void concurrentRegistrationsDuringDispatchStartOnNextTick() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            StringBuilder calls = new StringBuilder();
+            Thread producer = new Thread(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    scheduler.scheduleRepeatingTicks(() -> calls.append('a'), 0, 2);
+                }
+            });
+            scheduler.scheduleRepeatingTicks(() -> {
+                producer.start();
+                try {
+                    producer.join(5000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                if (!producer.isAlive()) calls.append('b');
+            }, 0, 10);
+            scheduler.onServerTick();
+            assertEquals("b", calls.toString());
+            scheduler.onServerTick();
+            assertEquals(1001, calls.length());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    public void mixedPeriodsKeepRegistrationOrderAndHonorCancellationDuringDispatch() {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            StringBuilder calls = new StringBuilder();
+            TaskHandle[] last = new TaskHandle[1];
+            scheduler.scheduleRepeatingTicks(() -> calls.append('a'), 2, 1);
+            scheduler.scheduleRepeatingTicks(() -> calls.append('b'), 0, 2);
+            scheduler.scheduleRepeatingTicks(() -> calls.append('c'), 0, 1);
+            scheduler.scheduleRepeatingTicks(() -> {
+                calls.append('d');
+                last[0].cancel();
+            }, 2, 3);
+            last[0] = scheduler.scheduleRepeatingTicks(() -> calls.append('e'), 0, 1);
+            for (int i = 0; i < 6; i++) {
+                scheduler.onServerTick();
+                calls.append(' ');
+            }
+            assertEquals("bce ce abcd ac abc acd ", calls.toString());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    public void repeatingTasksWakeOnTimeAndRespectTickSnapshots() {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        try {
+            StringBuilder calls = new StringBuilder();
+            scheduler.scheduleRepeatingTicks(() -> calls.append('a'), 3, 2);
+            scheduler.onServerTick();
+            scheduler.onServerTick();
+            TaskHandle b = scheduler.scheduleRepeatingTicks(() -> {
+                calls.append('b');
+                scheduler.scheduleRepeatingTicks(() -> calls.append('c'), 0, 10);
+            }, 0, 1);
+            scheduler.onServerTick();
+            assertEquals("b", calls.toString());
+            b.cancel();
+            scheduler.onServerTick();
+            assertEquals("bac", calls.toString());
+            scheduler.onServerTick();
+            assertEquals("bac", calls.toString());
+            scheduler.onServerTick();
+            assertEquals("baca", calls.toString());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 
     @Test
     public void losslessCarpetConfPreservesRemovedExtensionRules() throws Exception {
