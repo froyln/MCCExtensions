@@ -71,7 +71,11 @@ public final class StagedRestoreExecutor {
 
         Path archive = Paths.get(String.valueOf(manifest.get("backupArchive")));
         String worldName = manifest.get("worldFolderName") == null ? "world" : String.valueOf(manifest.get("worldFolderName"));
-        boolean preBackup = manifest.get("createPreRestoreBackup") == null || Boolean.TRUE.equals(manifest.get("createPreRestoreBackup"));
+        Object backupFlag = manifest.getOrDefault("createPreRestoreBackup", Boolean.TRUE);
+        if (!(backupFlag instanceof Boolean)) {
+            throw new IOException("createPreRestoreBackup must be a boolean");
+        }
+        boolean preBackup = (Boolean) backupFlag;
 
         if (!Files.isRegularFile(archive)) {
             throw new IOException("Staged backup archive does not exist: " + archive);

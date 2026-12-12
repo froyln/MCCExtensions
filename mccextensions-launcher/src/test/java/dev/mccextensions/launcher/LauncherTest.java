@@ -148,4 +148,14 @@ public class LauncherTest {
             assertEquals("stop\n", second.toString("UTF-8"));
         }
     }
+
+    @Test
+    public void rejectQuotedBackupFlag() throws Exception {
+        Path dir = tmp.newFolder().toPath();
+        Path manifest = dir.resolve(StagedRestoreExecutor.MANIFEST_FILE);
+        Files.write(manifest, "{\"backupArchive\":\"x\",\"createPreRestoreBackup\":\"true\"}".getBytes(StandardCharsets.UTF_8));
+        Exception error = assertThrows(java.io.IOException.class, () -> StagedRestoreExecutor.applyWhileLocked(dir, dir));
+        assertTrue(error.getMessage().contains("createPreRestoreBackup"));
+        assertTrue(Files.exists(manifest));
+    }
 }
