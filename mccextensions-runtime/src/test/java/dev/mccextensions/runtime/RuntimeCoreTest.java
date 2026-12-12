@@ -369,4 +369,17 @@ public class RuntimeCoreTest {
         bus.post("test");
         assertEquals(1, calls[0]);
     }
+
+    @Test
+    public void shutdownCancelsQueuedWork() throws Exception {
+        RuntimeScheduler scheduler = new RuntimeScheduler();
+        TaskHandle async = scheduler.scheduleAsync(() -> fail(), 3600000);
+        TaskHandle delayed = scheduler.scheduleRepeatingTicks(() -> fail(), 10, 5);
+        TaskHandle recurring = scheduler.scheduleRepeatingTicks(() -> {}, 0, 1);
+        scheduler.onServerTick();
+        scheduler.shutdown();
+        assertTrue(async.isCancelled());
+        assertTrue(delayed.isCancelled());
+        assertTrue(recurring.isCancelled());
+    }
 }

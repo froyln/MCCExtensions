@@ -93,9 +93,15 @@ public final class RuntimeScheduler implements Scheduler {
     }
 
     public synchronized void shutdown() {
+        for (List<TickTask> tasks : deadlines.values()) {
+            for (TickTask task : tasks) task.cancelled = true;
+        }
+        for (TickTask task : everyTick) task.cancelled = true;
         deadlines.clear();
         everyTick = new ArrayList<>();
-        asyncExecutor.shutdownNow();
+        for (Runnable pending : asyncExecutor.shutdownNow()) {
+            if (pending instanceof ScheduledFuture<?>) ((ScheduledFuture<?>) pending).cancel(false);
+        }
     }
 
     private static void runSafe(Runnable task) {
