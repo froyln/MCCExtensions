@@ -147,7 +147,7 @@ public final class ExtensionRuleRegistry {
     public boolean set(String ruleName, String rawValue, boolean fromConfig) {
         RegisteredRule<Object> r = (RegisteredRule<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (r == null) return false;
-        Object parsed = parseValue(r.def.type(), rawValue);
+        Object parsed = RuleDefinition.parseValue(r.def.type(), rawValue);
         if (parsed == null) return false;
 
         RuleChangeContext ctx = new RuleChangeContext() {
@@ -266,30 +266,6 @@ public final class ExtensionRuleRegistry {
                 return Collections.unmodifiableMap(snap);
             }
         };
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Object parseValue(Class<?> type, String raw) {
-        if (raw == null) return null;
-        if (type == Boolean.class) {
-            if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
-            if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
-            return null;
-        }
-        if (type == Integer.class) {
-            try { return Integer.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == Double.class) {
-            try { return Double.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == String.class) return raw;
-        if (type.isEnum()) {
-            for (Enum<?> e : ((Class<? extends Enum<?>>) type).getEnumConstants()) {
-                if (e.name().equalsIgnoreCase(raw)) return e;
-            }
-            return null;
-        }
-        return null;
     }
 
     private static final class RegisteredRule<T> implements RuleHandle<T> {

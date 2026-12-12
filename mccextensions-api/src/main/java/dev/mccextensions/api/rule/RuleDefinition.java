@@ -79,6 +79,30 @@ public final class RuleDefinition<T> {
                         : ValidationResult.reject("Expected one of: " + COMMAND_PERMISSION_OPTIONS));
     }
 
+    @SuppressWarnings("unchecked")
+    public static Object parseValue(Class<?> type, String raw) {
+        if (raw == null) return null;
+        if (type == Boolean.class) {
+            if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
+            if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
+            return null;
+        }
+        if (type == Integer.class) {
+            try { return Integer.valueOf(raw); } catch (NumberFormatException e) { return null; }
+        }
+        if (type == Double.class) {
+            try { return Double.valueOf(raw); } catch (NumberFormatException e) { return null; }
+        }
+        if (type == String.class) return raw;
+        if (type.isEnum()) {
+            for (Enum<?> e : ((Class<? extends Enum<?>>) type).getEnumConstants()) {
+                if (e.name().equalsIgnoreCase(raw)) return e;
+            }
+            return null;
+        }
+        return null;
+    }
+
     public static String formatValue(Object value) {
         return value instanceof Enum<?> ? ((Enum<?>) value).name() : String.valueOf(value);
     }
@@ -249,6 +273,11 @@ public final class RuleDefinition<T> {
                 if (!containsDefault) {
                     throw new IllegalArgumentException(
                             "Default value '" + defaultValue + "' for rule '" + name + "' must be included in options (required by Carpet Client)");
+                }
+            }
+            for (String preset : new String[]{bugFixDefault, creativeDefault, survivalDefault}) {
+                if (preset != null && parseValue(type, preset) == null) {
+                    throw new IllegalArgumentException("Invalid preset '" + preset + "' for rule " + name);
                 }
             }
             return new RuleDefinition<>(this);

@@ -175,7 +175,7 @@ public final class MockServerHarness {
     private boolean setRule(String ruleName, String value, boolean fromConfig) {
         RuleEntry<Object> entry = (RuleEntry<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (entry == null) return false;
-        Object parsed = parseValue(entry.def.type(), value);
+        Object parsed = RuleDefinition.parseValue(entry.def.type(), value);
         if (parsed == null) return false;
         RuleChangeContext changeCtx = new RuleChangeContext() {
             @Override public String ruleName() { return entry.def.name(); }
@@ -416,29 +416,6 @@ public final class MockServerHarness {
             @Override public LifecycleService lifecycle() { return lifecycleService; }
             @Override public CapabilityRegistry capabilities() { return capRegistry; }
         };
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Object parseValue(Class<?> type, String raw) {
-        if (type == Boolean.class) {
-            if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
-            if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
-            return null;
-        }
-        if (type == Integer.class) {
-            try { return Integer.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == Double.class) {
-            try { return Double.valueOf(raw); } catch (NumberFormatException e) { return null; }
-        }
-        if (type == String.class) return raw;
-        if (type.isEnum()) {
-            for (Enum<?> e : ((Class<? extends Enum<?>>) type).getEnumConstants()) {
-                if (e.name().equalsIgnoreCase(raw)) return e;
-            }
-            return null;
-        }
-        return null;
     }
 
     private static final class DummyTaskHandle implements Scheduler.TaskHandle {

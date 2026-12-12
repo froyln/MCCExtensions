@@ -98,4 +98,12 @@ public class ApiCoreTest {
             assertThrows(IllegalArgumentException.class, () -> SemVer.parse("1.0.0").satisfies(range));
         }
     }
+
+    @Test
+    public void rejectInvalidPresets() throws Exception {
+        assertThrows(IllegalArgumentException.class, () ->
+                RuleDefinition.integer("count", 1).desc("test").creativeDefault("oops").build());
+        assertThrows(IllegalArgumentException.class, () ->
+                RuleDefinition.bool("flag", true).desc("test").survivalDefault("yes").build());
+    }
 }
