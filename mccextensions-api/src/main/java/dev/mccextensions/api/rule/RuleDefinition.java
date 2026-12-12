@@ -137,7 +137,7 @@ public final class RuleDefinition<T> {
         private boolean syncToCarpetClient = true;
 
         private Builder(String name, Class<T> type, T defaultValue) {
-            if (name == null || name.trim().isEmpty() || name.contains(" ")) {
+            if (name == null || name.trim().isEmpty() || name.startsWith("#") || name.chars().anyMatch(Character::isWhitespace)) {
                 throw new IllegalArgumentException("Invalid rule name: '" + name + "'");
             }
             if (type == null || defaultValue == null) {

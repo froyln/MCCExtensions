@@ -106,4 +106,11 @@ public class ApiCoreTest {
         assertThrows(IllegalArgumentException.class, () ->
                 RuleDefinition.bool("flag", true).desc("test").survivalDefault("yes").build());
     }
+
+    @Test
+    public void rejectUnpersistableNames() throws Exception {
+        for (String name : new String[]{"#private", "a\tb", "a\nb"}) {
+            assertThrows(IllegalArgumentException.class, () -> RuleDefinition.bool(name, true).desc("test").build());
+        }
+    }
 }
