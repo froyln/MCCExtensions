@@ -61,6 +61,11 @@ public final class SemVer implements Comparable<SemVer> {
     public String preRelease() { return preRelease; }
     public String buildMetadata() { return buildMetadata; }
 
+    static void validateRange(String range) {
+        if (range == null || range.trim().isEmpty()) throw new IllegalArgumentException("Missing version range");
+        new SemVer(0, 0, 0, null, null).satisfies(range);
+    }
+
     public boolean satisfies(String rangeExpr) {
         if (rangeExpr == null || rangeExpr.trim().isEmpty() || "*".equals(rangeExpr.trim())) {
             return true;

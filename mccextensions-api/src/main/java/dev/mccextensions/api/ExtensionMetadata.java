@@ -201,12 +201,16 @@ public final class ExtensionMetadata {
         if (apiVersion == null || apiVersion.trim().isEmpty()) {
             throw new IllegalArgumentException("Extension '" + id + "' missing apiVersion");
         }
+        SemVer.validateRange(apiVersion);
         if (javaVersion != 8) {
             throw new IllegalArgumentException("Extension '" + id + "' must target javaVersion 8, got " + javaVersion);
         }
         if (capabilities == null) capabilities = new CapabilitiesSection();
         if (dependencies == null) dependencies = new DependenciesSection();
         if (adapters == null) adapters = new LinkedHashMap<>();
+        adapters.values().forEach(SemVer::validateRange);
+        dependencies.required().values().forEach(SemVer::validateRange);
+        dependencies.optional().values().forEach(SemVer::validateRange);
         if (conflicts == null) conflicts = new ArrayList<>();
         if (exclusiveSlots == null) exclusiveSlots = new ArrayList<>();
         if (authors == null) authors = new ArrayList<>();
