@@ -134,4 +134,13 @@ public class ApiCoreTest {
         }
         ExtensionMetadata.parse(json + "\"example.api\",\"other.api.\"]}");
     }
+
+    @Test
+    public void maxVersionRanges() throws Exception {
+        assertTrue(SemVer.parse("2147483647.0.0").satisfies("^2147483647.0.0"));
+        assertTrue(SemVer.parse("0.2147483647.1").satisfies("^0.2147483647.0"));
+        assertTrue(SemVer.parse("0.0.2147483647").satisfies("^0.0.2147483647"));
+        assertTrue(SemVer.parse("1.2147483647.0").satisfies("~1.2147483647.0"));
+        assertFalse(SemVer.parse("2.0.0").satisfies("~1.2147483647.0"));
+    }
 }

@@ -91,20 +91,13 @@ public final class SemVer implements Comparable<SemVer> {
             if (this.compareTo(base) < 0) {
                 return false;
             }
-            SemVer upper;
-            if (base.major > 0) {
-                upper = new SemVer(base.major + 1, 0, 0, null, null);
-            } else if (base.minor > 0) {
-                upper = new SemVer(0, base.minor + 1, 0, null, null);
-            } else {
-                upper = new SemVer(0, 0, base.patch + 1, null, null);
-            }
-            return this.compareTo(upper) < 0;
+            if (base.major > 0) return major == base.major;
+            if (base.minor > 0) return major == 0 && minor == base.minor;
+            return major == 0 && minor == 0 && patch == base.patch;
         }
         if (token.startsWith("~")) {
             SemVer base = parse(token.substring(1));
-            SemVer upper = new SemVer(base.major, base.minor + 1, 0, null, null);
-            return this.compareTo(base) >= 0 && this.compareTo(upper) < 0;
+            return compareTo(base) >= 0 && major == base.major && minor == base.minor;
         }
         if (token.startsWith(">=")) {
             return this.compareTo(parse(token.substring(2))) >= 0;
