@@ -20,6 +20,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 public abstract class RunDevServerTask extends DefaultTask {
+    public RunDevServerTask() {
+        getOutputs().upToDateWhen(task -> false);
+    }
+
     @InputFile
     public abstract RegularFileProperty getExtensionJar();
 
