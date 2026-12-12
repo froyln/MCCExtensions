@@ -70,4 +70,17 @@ public class MockServerHarnessTest {
         assertTrue(server.savedCarpetConf().isEmpty());
         assertEquals("1", server.getRule("count"));
     }
+
+    @Test
+    public void hideDeniedCompletions() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.loadExtension(c -> {
+            c.commands().register(CommandSpec.builder("sample").permissionRule("disabled").executor(x -> {})
+                    .completer(x -> java.util.Collections.singletonList("option")).build());
+            c.commands().register(CommandSpec.builder("admin").requiredOpLevel(2).executor(x -> {})
+                    .completer(x -> java.util.Collections.singletonList("option")).build());
+        }, metadata("one"));
+        assertTrue(server.completeCommand(null, "sample").isEmpty());
+        assertTrue(server.completeCommand(null, "admin").isEmpty());
+    }
 }

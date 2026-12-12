@@ -221,20 +221,26 @@ public final class MockServerHarness {
         if (spec == null) {
             throw new IllegalArgumentException("Unknown command: " + cmdName);
         }
-        if (spec.requiredOpLevel() > 0 && !sender.hasPermission(spec.requiredOpLevel(), spec.name())) {
-            throw new SecurityException("Permission denied for /" + spec.name());
-        }
-        if (spec.permissionRule() != null && !checkRulePermission(spec.permissionRule(), sender, spec.name())) {
-            throw new SecurityException("Command disabled by Carpet rule " + spec.permissionRule());
-        }
+        String denial = permissionDenial(spec, sender);
+        if (denial != null) throw new SecurityException(denial);
         String[] args = new String[Math.max(0, parts.length - 1)];
         if (args.length > 0) System.arraycopy(parts, 1, args, 0, args.length);
         spec.executor().execute(buildCommandContext(sender, spec.name(), args));
     }
 
+    private String permissionDenial(CommandSpec spec, CommandSender sender) {
+        if (spec.requiredOpLevel() > 0 && (sender == null || !sender.hasPermission(spec.requiredOpLevel(), spec.name()))) {
+            return "Permission denied for /" + spec.name();
+        }
+        if (spec.permissionRule() != null && !checkRulePermission(spec.permissionRule(), sender, spec.name())) {
+            return "Command disabled by Carpet rule " + spec.permissionRule();
+        }
+        return null;
+    }
+
     public List<String> completeCommand(CommandSender sender, String cmdName, String... args) {
         CommandSpec spec = commands.get(cmdName.toLowerCase(Locale.ENGLISH));
-        if (spec == null) return Collections.emptyList();
+        if (spec == null || permissionDenial(spec, sender) != null) return Collections.emptyList();
         return spec.completer().complete(buildCommandContext(sender, spec.name(), args));
     }
 
@@ -258,8 +264,8 @@ public final class MockServerHarness {
         String val = getRule(ruleName);
         if ("true".equalsIgnoreCase(val) || "0".equals(val)) return true;
         if ("false".equalsIgnoreCase(val)) return false;
-        if ("ops".equalsIgnoreCase(val)) return sender.hasPermission(2, cmdName);
-        if (val.matches("[0-4]")) return sender.hasPermission(Integer.parseInt(val), cmdName);
+        if ("ops".equalsIgnoreCase(val)) return sender != null && sender.hasPermission(2, cmdName);
+        if (val.matches("[0-4]")) return sender != null && sender.hasPermission(Integer.parseInt(val), cmdName);
         return false;
     }
 
