@@ -288,8 +288,9 @@ public final class ExtensionRuleRegistry {
         @Override public String getDefaultAsString() { return RuleDefinition.formatValue(def.defaultValue()); }
         @Override public boolean isDefault() { return get().equals(getDefault()); }
         @Override public Subscription onChange(RuleChangeListener<T> listener) {
-            listeners.add(listener);
-            return () -> listeners.remove(listener);
+            RuleChangeListener<T> registration = listener::onChanged;
+            listeners.add(registration);
+            return () -> listeners.remove(registration);
         }
     }
 }

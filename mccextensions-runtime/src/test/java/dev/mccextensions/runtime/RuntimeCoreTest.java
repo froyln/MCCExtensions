@@ -356,4 +356,17 @@ public class RuntimeCoreTest {
         assertEquals(Collections.singletonMap("count", "3"), parsed.allEntries());
         assertEquals(parsed.allEntries(), parsed.activeEntries(k -> k.equalsIgnoreCase("count")));
     }
+
+    @Test
+    public void unsubscribeIsIdempotent() throws Exception {
+        RuntimeEventBus bus = new RuntimeEventBus();
+        int[] calls = {0};
+        dev.mccextensions.api.event.EventListener<String> listener = event -> calls[0]++;
+        dev.mccextensions.api.event.Subscription sub = bus.subscribe(String.class, listener);
+        bus.subscribe(String.class, listener);
+        sub.unsubscribe();
+        sub.unsubscribe();
+        bus.post("test");
+        assertEquals(1, calls[0]);
+    }
 }

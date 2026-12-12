@@ -15,8 +15,9 @@ public final class RuntimeEventBus implements EventBus {
     @Override
     public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
         List<EventListener<?>> list = listeners.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<EventListener<?>>());
-        list.add(listener);
-        return () -> list.remove(listener);
+        EventListener<T> registration = listener::onEvent;
+        list.add(registration);
+        return () -> list.remove(registration);
     }
 
     @SuppressWarnings("unchecked")
