@@ -260,4 +260,11 @@ public class LauncherTest {
         assertEquals(2, Main.execute(new String[]{"run", "--typo"}));
         assertEquals(2, Main.execute(new String[]{"list", "unused"}));
     }
+
+    @Test
+    public void explicitConfigMustExist() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        assertEquals(2, Main.execute(new String[]{"list", "--config", home.resolve("missing.yml").toString()}));
+        assertEquals(0, Main.execute(new String[]{"list", "--home", home.toString()}));
+    }
 }

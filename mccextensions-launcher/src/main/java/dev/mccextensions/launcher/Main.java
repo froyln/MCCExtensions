@@ -91,6 +91,10 @@ public final class Main {
                 return 0;
             }
 
+            if (explicitConfig != null && !Files.isRegularFile(configFile)) {
+                System.err.println("Configuration file not found: " + configFile);
+                return 2;
+            }
             LauncherConfig cfg = LauncherConfig.load(configFile);
             if (overrideServerDir != null) cfg.serverDirectory = overrideServerDir.toString();
             if (overrideServerJar != null) cfg.serverJar = overrideServerJar;
