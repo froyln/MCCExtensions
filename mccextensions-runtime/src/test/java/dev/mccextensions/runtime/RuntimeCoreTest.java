@@ -444,4 +444,20 @@ public class RuntimeCoreTest {
             }
         }
     }
+
+    @Test
+    public void saveAfterShutdownDoesNotReachExtensions() throws Exception {
+        Path root = tmp.newFolder().toPath();
+        dev.mccextensions.api.adapter.AdapterConfig config =
+                new dev.mccextensions.api.adapter.AdapterConfig(root, root, false, false, false, null);
+        MCCExtensionsRuntime runtime = new MCCExtensionsRuntime(root, root, root, null, false, null, config, null);
+        int[] calls = {0};
+        runtime.events().subscribe(dev.mccextensions.api.event.WorldSaveEvent.class, e -> calls[0]++);
+        runtime.events().subscribe(dev.mccextensions.api.event.ServerLifecycleEvent.class, e -> calls[0]++);
+        runtime.onWorldsSaved();
+        runtime.onServerStopping("test");
+        runtime.onWorldsSaved();
+        assertEquals(2, calls[0]);
+        assertThrows(IllegalStateException.class, () -> runtime.events().subscribe(String.class, e -> {}));
+    }
 }

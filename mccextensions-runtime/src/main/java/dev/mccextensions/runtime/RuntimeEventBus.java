@@ -12,8 +12,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class RuntimeEventBus implements EventBus {
     private final Map<Class<?>, List<EventListener<?>>> listeners = new ConcurrentHashMap<>();
 
+    private volatile boolean closed;
+
+    synchronized void close() {
+        closed = true;
+        listeners.clear();
+    }
+
     @Override
-    public <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
+    public synchronized <T> Subscription subscribe(Class<T> eventType, EventListener<T> listener) {
+        if (closed) throw new IllegalStateException("Event bus is closed");
         List<EventListener<?>> list = listeners.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<EventListener<?>>());
         EventListener<T> registration = listener::onEvent;
         list.add(registration);
@@ -26,6 +34,7 @@ public final class RuntimeEventBus implements EventBus {
         List<EventListener<?>> list = listeners.get(event.getClass());
         if (list == null || list.isEmpty()) return;
         for (EventListener<?> listener : list) {
+            if (closed) return;
             try {
                 ((EventListener<T>) listener).onEvent(event);
             } catch (Throwable t) {

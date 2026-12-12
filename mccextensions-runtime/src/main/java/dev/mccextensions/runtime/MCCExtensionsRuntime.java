@@ -324,6 +324,7 @@ public final class MCCExtensionsRuntime {
             return;
         }
         eventBus.post(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SHUTTING_DOWN));
+        eventBus.close();
         ShutdownContext ctx = () -> reason == null ? "server-stop" : reason;
         for (int i = loadedExtensions.size() - 1; i >= 0; i--) {
             LoadedExtension ext = loadedExtensions.get(i);
