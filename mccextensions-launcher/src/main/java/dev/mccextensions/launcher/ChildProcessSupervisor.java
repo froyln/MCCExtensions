@@ -250,6 +250,12 @@ public final class ChildProcessSupervisor {
                     if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
                         continue;
                     }
+                    try {
+                        adapter.checkApiCompatibility();
+                    } catch (IllegalArgumentException | IllegalStateException incompatible) {
+                        failures.add(adapter.id() + ": " + incompatible.getMessage());
+                        continue;
+                    }
                     MatchResult result = adapter.inspectJar(serverJar);
                     if (result.isCompatible()) {
                         return new AdapterMatch(adapter, jar.toAbsolutePath().normalize(), result);

@@ -53,6 +53,7 @@ public final class Premain {
             throw new IllegalStateException("Adapter '" + cfg.adapterId() + "' not found via ServiceLoader in " + cfg.adapterJar());
         }
 
+        selected.checkApiCompatibility();
         AdapterConfig adapterConfig = new AdapterConfig(
                 cfg.serverJar(),
                 cfg.serverDir(),
