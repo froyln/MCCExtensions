@@ -252,4 +252,12 @@ public class LauncherTest {
         assertTrue(java.nio.file.Paths.get(resolved).isAbsolute());
         assertTrue(Files.isSameFile(exe, java.nio.file.Paths.get(resolved)));
     }
+
+    @Test
+    public void invalidArgumentsReturnUsageStatus() throws Exception {
+        assertEquals(2, Main.execute(new String[]{"list", "--config"}));
+        assertEquals(2, Main.execute(new String[]{"list", "--home", "--version"}));
+        assertEquals(2, Main.execute(new String[]{"run", "--typo"}));
+        assertEquals(2, Main.execute(new String[]{"list", "unused"}));
+    }
 }

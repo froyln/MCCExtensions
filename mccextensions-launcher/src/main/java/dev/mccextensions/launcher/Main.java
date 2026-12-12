@@ -33,13 +33,18 @@ public final class Main {
 
             for (int i = 0; i < args.length; i++) {
                 String a = args[i];
-                if ("--home".equals(a) && i + 1 < args.length) {
+                if (("--home".equals(a) || "--config".equals(a) || "--server-dir".equals(a) || "--server-jar".equals(a))
+                        && (i + 1 == args.length || args[i + 1].trim().isEmpty() || args[i + 1].startsWith("-"))) {
+                    System.err.println("Missing value for " + a);
+                    return 2;
+                }
+                if ("--home".equals(a)) {
                     homeDir = Paths.get(args[++i]).toAbsolutePath().normalize();
-                } else if ("--config".equals(a) && i + 1 < args.length) {
+                } else if ("--config".equals(a)) {
                     explicitConfig = Paths.get(args[++i]).toAbsolutePath().normalize();
-                } else if ("--server-dir".equals(a) && i + 1 < args.length) {
+                } else if ("--server-dir".equals(a)) {
                     overrideServerDir = Paths.get(args[++i]).toAbsolutePath().normalize();
-                } else if ("--server-jar".equals(a) && i + 1 < args.length) {
+                } else if ("--server-jar".equals(a)) {
                     overrideServerJar = args[++i];
                 } else if ("--managed-by-external".equals(a) || "--passthrough".equals(a)) {
                     managedByExternal = true;
@@ -52,6 +57,10 @@ public final class Main {
                     printUsage();
                     return 0;
                 } else {
+                    if (a.startsWith("-")) {
+                        System.err.println("Unknown option: " + a);
+                        return 2;
+                    }
                     positional.add(a);
                 }
             }
@@ -62,6 +71,10 @@ public final class Main {
             }
 
             String cmd = positional.get(0);
+            if (positional.size() != ("verify-jar".equals(cmd) ? 2 : 1)) {
+                System.err.println("Wrong number of arguments for " + cmd);
+                return 2;
+            }
             Path configFile = explicitConfig != null ? explicitConfig : homeDir.resolve("config.yml");
 
             if ("init".equals(cmd)) {
