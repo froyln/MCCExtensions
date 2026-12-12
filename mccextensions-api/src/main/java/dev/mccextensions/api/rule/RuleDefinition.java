@@ -111,7 +111,8 @@ public final class RuleDefinition<T> {
 
     public static boolean canPersistValue(String value) {
         return value != null && !value.isEmpty() && value.equals(value.trim())
-                && value.indexOf('\n') < 0 && value.indexOf('\r') < 0;
+                && value.indexOf('\n') < 0 && value.indexOf('\r') < 0
+                && java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(value);
     }
 
     public static String formatValue(Object value) {

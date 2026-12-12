@@ -261,10 +261,12 @@ public class RuntimeCoreTest {
         Path file = tmp.newFile().toPath();
         LosslessCarpetConfStore store = new LosslessCarpetConfStore();
         store.setEntry(file, "label", "first value");
-        for (String value : Arrays.asList("", " x", "x ", "x\ny")) {
+        for (String value : Arrays.asList("", " x", "x ", "x\ny", "bad\uD800", "\uDC00")) {
             assertThrows(java.io.IOException.class, () -> store.setEntry(file, "label", value));
         }
         assertEquals("first value", store.read(file).allEntries().get("label"));
+        assertTrue(store.setEntry(file, "label", "\uD83D\uDE00"));
+        assertEquals("\uD83D\uDE00", store.read(file).allEntries().get("label"));
     }
 
     @Test
