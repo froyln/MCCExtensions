@@ -88,4 +88,14 @@ public class LauncherTest {
         }
         assertThrows(IllegalStateException.class, () -> Main.verifyExtensionJar(file));
     }
+
+    @Test
+    public void invalidConfigDoesNotDisableChecks() throws Exception {
+        Path file = tmp.newFile("config.yml").toPath();
+        for (String yaml : new String[]{"schemaVersion: 55", "extensions:\n  failurePolicy: fail-fats",
+                "adapter:\n  strictVerification: ture", "lifecycle:\n  forceKillGraceSeconds: -1"}) {
+            Files.write(file, yaml.getBytes(StandardCharsets.UTF_8));
+            assertThrows(IllegalArgumentException.class, () -> LauncherConfig.load(file));
+        }
+    }
 }

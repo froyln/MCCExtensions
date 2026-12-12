@@ -67,7 +67,7 @@ public final class LauncherConfig {
         }
         if (root == null) return cfg;
 
-        cfg.schemaVersion = intVal(root.get("schemaVersion"), 1);
+        cfg.schemaVersion = intVal(root, "schemaVersion", 1);
 
         Map<String, Object> server = mapVal(root.get("server"));
         if (server != null) {
@@ -89,9 +89,9 @@ public final class LauncherConfig {
         Map<String, Object> adapter = mapVal(root.get("adapter"));
         if (adapter != null) {
             cfg.adapterId = strVal(adapter.get("id"), cfg.adapterId);
-            cfg.strictVerification = boolVal(adapter.get("strictVerification"), cfg.strictVerification);
-            cfg.verifyBytecode = boolVal(adapter.get("verifyBytecode"), cfg.verifyBytecode);
-            cfg.syncExtensionRulesToClient = boolVal(adapter.get("syncExtensionRulesToClient"), cfg.syncExtensionRulesToClient);
+            cfg.strictVerification = boolVal(adapter, "strictVerification", cfg.strictVerification);
+            cfg.verifyBytecode = boolVal(adapter, "verifyBytecode", cfg.verifyBytecode);
+            cfg.syncExtensionRulesToClient = boolVal(adapter, "syncExtensionRulesToClient", cfg.syncExtensionRulesToClient);
         }
 
         Map<String, Object> ext = mapVal(root.get("extensions"));
@@ -99,7 +99,7 @@ public final class LauncherConfig {
             cfg.extensionsDirectory = strVal(ext.get("directory"), cfg.extensionsDirectory);
             cfg.configDirectory = strVal(ext.get("configDirectory"), cfg.configDirectory);
             cfg.failurePolicy = strVal(ext.get("failurePolicy"), cfg.failurePolicy);
-            cfg.allowUnsafeServerInternals = boolVal(ext.get("allowUnsafeServerInternals"), cfg.allowUnsafeServerInternals);
+            cfg.allowUnsafeServerInternals = boolVal(ext, "allowUnsafeServerInternals", cfg.allowUnsafeServerInternals);
         }
 
         Map<String, Object> features = mapVal(root.get("features"));
@@ -117,13 +117,22 @@ public final class LauncherConfig {
         Map<String, Object> lifecycle = mapVal(root.get("lifecycle"));
         if (lifecycle != null) {
             cfg.managedMode = strVal(lifecycle.get("managedMode"), cfg.managedMode);
-            cfg.gracefulShutdownTimeoutSeconds = intVal(lifecycle.get("gracefulShutdownTimeoutSeconds"), cfg.gracefulShutdownTimeoutSeconds);
-            cfg.forceKillGraceSeconds = intVal(lifecycle.get("forceKillGraceSeconds"), cfg.forceKillGraceSeconds);
-            cfg.stdinEofStopsServer = boolVal(lifecycle.get("stdinEofStopsServer"), cfg.stdinEofStopsServer);
-            cfg.passthroughLogs = boolVal(lifecycle.get("passthroughLogs"), cfg.passthroughLogs);
-            cfg.stagedRestoreEnabled = boolVal(lifecycle.get("stagedRestoreEnabled"), cfg.stagedRestoreEnabled);
+            cfg.gracefulShutdownTimeoutSeconds = intVal(lifecycle, "gracefulShutdownTimeoutSeconds", cfg.gracefulShutdownTimeoutSeconds);
+            cfg.forceKillGraceSeconds = intVal(lifecycle, "forceKillGraceSeconds", cfg.forceKillGraceSeconds);
+            cfg.stdinEofStopsServer = boolVal(lifecycle, "stdinEofStopsServer", cfg.stdinEofStopsServer);
+            cfg.passthroughLogs = boolVal(lifecycle, "passthroughLogs", cfg.passthroughLogs);
+            cfg.stagedRestoreEnabled = boolVal(lifecycle, "stagedRestoreEnabled", cfg.stagedRestoreEnabled);
         }
+        if (cfg.schemaVersion != 1) throw new IllegalArgumentException("Unsupported schemaVersion: " + cfg.schemaVersion);
+        requireChoice("extensions.failurePolicy", cfg.failurePolicy, "fail-fast", "isolate-optional");
+        requireChoice("lifecycle.managedMode", cfg.managedMode, "auto", "standalone", "external-supervisor");
+        requireChoice("features.builtIn.rng", cfg.builtInFeatures.get("rng"), "enabled", "disabled", "delegated");
         return cfg;
+    }
+
+    private static void requireChoice(String key, String value, String... choices) {
+        for (String choice : choices) if (choice.equalsIgnoreCase(value)) return;
+        throw new IllegalArgumentException(key + " must be one of " + java.util.Arrays.toString(choices));
     }
 
     public static void writeDefaultConfig(Path file) throws IOException {
@@ -197,17 +206,20 @@ public final class LauncherConfig {
         return o == null ? def : String.valueOf(o);
     }
 
-    private static int intVal(Object o, int def) {
-        if (o instanceof Number) return ((Number) o).intValue();
-        if (o != null) {
-            try { return Integer.parseInt(String.valueOf(o)); } catch (NumberFormatException ignored) {}
-        }
-        return def;
+    private static int intVal(Map<String, Object> section, String key, int def) {
+        if (!section.containsKey(key)) return def;
+        try {
+            int value = Integer.parseInt(String.valueOf(section.get(key)));
+            if (value >= 0) return value;
+        } catch (NumberFormatException ignored) {}
+        throw new IllegalArgumentException(key + " requires a nonnegative integer");
     }
 
-    private static boolean boolVal(Object o, boolean def) {
-        if (o instanceof Boolean) return (Boolean) o;
-        if (o != null) return Boolean.parseBoolean(String.valueOf(o));
-        return def;
+    private static boolean boolVal(Map<String, Object> section, String key, boolean def) {
+        if (!section.containsKey(key)) return def;
+        String value = String.valueOf(section.get(key));
+        if ("true".equalsIgnoreCase(value)) return true;
+        if ("false".equalsIgnoreCase(value)) return false;
+        throw new IllegalArgumentException(key + " requires true or false");
     }
 }
