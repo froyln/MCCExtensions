@@ -248,6 +248,8 @@ public final class ChildProcessSupervisor {
                     }
                     failures.add(adapter.id() + ": " + result.diagnostics());
                 }
+            } catch (java.util.ServiceConfigurationError | LinkageError | RuntimeException | IOException failure) {
+                failures.add(jar.getFileName() + ": " + failure);
             }
         }
 

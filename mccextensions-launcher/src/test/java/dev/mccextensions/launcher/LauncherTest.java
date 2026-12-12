@@ -291,4 +291,21 @@ public class LauncherTest {
             assertTrue(error.getMessage().contains("args[1]"));
         }
     }
+
+    @Test
+    public void scanContinuesAfterMalformedProvider() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        Path adapters = Files.createDirectory(home.resolve("adapters"));
+        for (String name : new String[]{"first", "second"}) {
+            try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(adapters.resolve(name + ".jar")))) {
+                jar.putNextEntry(new JarEntry("META-INF/services/dev.mccextensions.api.adapter.ServerAdapter"));
+                jar.write(("missing." + name).getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        ChildProcessSupervisor supervisor = new ChildProcessSupervisor(home, new LauncherConfig(), false, false);
+        assertNull(supervisor.selectAdapter(home.resolve("server.jar")));
+        String log = new String(Files.readAllBytes(home.resolve("logs/launcher.log")), StandardCharsets.UTF_8);
+        assertTrue(log.contains("first.jar"));
+        assertTrue(log.contains("second.jar"));
+    }
 }
