@@ -91,4 +91,11 @@ public class ApiCoreTest {
         }
         assertEquals("1.0.0+01", SemVer.parse("1.0.0+01").toString());
     }
+
+    @Test
+    public void checksEveryRangeAlternative() {
+        for (String range : new String[]{"|| >=99.0.0", "* ||", "* || invalid", ">2.0.0 invalid"}) {
+            assertThrows(IllegalArgumentException.class, () -> SemVer.parse("1.0.0").satisfies(range));
+        }
+    }
 }

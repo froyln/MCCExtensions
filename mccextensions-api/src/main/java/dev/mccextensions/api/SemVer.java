@@ -65,27 +65,16 @@ public final class SemVer implements Comparable<SemVer> {
         if (rangeExpr == null || rangeExpr.trim().isEmpty() || "*".equals(rangeExpr.trim())) {
             return true;
         }
-        String[] orGroups = rangeExpr.trim().split("\\|\\|");
-        for (String group : orGroups) {
-            if (satisfiesConjunction(group.trim())) {
-                return true;
+        boolean matches = false;
+        for (String group : rangeExpr.trim().split("\\|\\|", -1)) {
+            if (group.trim().isEmpty()) throw new IllegalArgumentException("Empty alternative in " + rangeExpr);
+            boolean all = true;
+            for (String token : group.trim().split("\\s+")) {
+                all &= satisfiesToken(token);
             }
+            matches |= all;
         }
-        return false;
-    }
-
-    private boolean satisfiesConjunction(String expr) {
-        if (expr.isEmpty() || "*".equals(expr)) {
-            return true;
-        }
-        String[] tokens = expr.split("\\s+");
-        for (String token : tokens) {
-            if (token.isEmpty()) continue;
-            if (!satisfiesToken(token)) {
-                return false;
-            }
-        }
-        return true;
+        return matches;
     }
 
     private boolean satisfiesToken(String token) {
