@@ -1,5 +1,6 @@
 package dev.mccextensions.launcher;
 
+import dev.mccextensions.api.SemVer;
 import dev.mccextensions.api.adapter.MatchResult;
 import dev.mccextensions.api.adapter.ServerAdapter;
 import dev.mccextensions.api.service.LifecycleService;
@@ -326,6 +327,7 @@ public final class ChildProcessSupervisor {
         public AdapterMatch(ServerAdapter adapter, Path adapterJar, MatchResult match) {
             this.adapterId = adapter.id();
             this.adapterVersion = adapter.version();
+            SemVer.parse(adapterVersion);
             this.adapterJar = adapterJar;
             this.match = match;
         }

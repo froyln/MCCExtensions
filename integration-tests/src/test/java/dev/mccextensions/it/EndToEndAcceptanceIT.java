@@ -125,7 +125,9 @@ public class EndToEndAcceptanceIT {
         Path adapter = home.resolve("adapters/other-server.jar");
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(adapter))) {
             writeEntry(jar, "META-INF/services/" + ServerAdapter.class.getName(),
-                    ThrowingAdapter.class.getName() + "\n" + FixtureAdapter.class.getName() + "\n");
+                    ThrowingAdapter.class.getName() + "\n" + InvalidVersionAdapter.class.getName() + "\n"
+                            + FixtureAdapter.class.getName() + "\n");
+            writeClass(jar, InvalidVersionAdapter.class);
             writeClass(jar, ThrowingAdapter.class);
             writeClass(jar, FixtureIdentity.class);
             writeClass(jar, FixtureAdapter.class);
@@ -139,6 +141,8 @@ public class EndToEndAcceptanceIT {
 
         Path config = home.resolve("config.yml");
         String yaml = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
+        Files.write(config, yaml.replace("id: \"auto\"", "id: \"bad-version\"").getBytes(StandardCharsets.UTF_8));
+        assertEquals(3, runCli(home, "doctor"));
         Files.write(config, yaml.replace("passthroughLogs: true", "passthroughLogs: false").getBytes(StandardCharsets.UTF_8));
         ManagedServerRun muted = startLauncher(home, false);
         assertEquals(0, muted.waitForExit(20));
@@ -166,6 +170,11 @@ public class EndToEndAcceptanceIT {
 
     public static final class FixtureIdentity {
         public static String id() { return "fixture"; }
+    }
+
+    public static final class InvalidVersionAdapter extends FixtureAdapter {
+        @Override public String id() { return "bad-version"; }
+        @Override public String version() { return "latest"; }
     }
 
     public static final class ThrowingAdapter extends FixtureAdapter {
