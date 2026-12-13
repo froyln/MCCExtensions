@@ -185,7 +185,6 @@ public final class Main {
             return 2;
         }
         if (!ChildProcessSupervisor.validAgentPath(homeDir)) return 2;
-        RuntimeExtractor.ensureExtracted(homeDir);
         System.out.println("MCCExtensions Doctor (" + VERSION + ", API " + ApiVersion.CURRENT + ")");
         System.out.println("Home:       " + homeDir);
         System.out.println("Server dir: " + serverDir);

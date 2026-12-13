@@ -401,6 +401,7 @@ public class LauncherTest {
                 .getBytes(StandardCharsets.UTF_8));
         assertEquals(3, Main.execute(new String[]{"doctor", "--home", home.toString(),
                 "--server-dir", home.toString()}));
+        assertFalse(Files.exists(home.resolve("runtime")));
         assertEquals(1, Files.readAllLines(home.resolve("probe.calls")).size());
     }
 
