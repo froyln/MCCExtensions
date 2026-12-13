@@ -234,7 +234,15 @@ public final class ChildProcessSupervisor {
         List<String> failures = new ArrayList<>();
         for (Path jar : adapterJars) {
             try (URLClassLoader cl = new URLClassLoader(new URL[]{jar.toUri().toURL()}, getClass().getClassLoader())) {
-                for (ServerAdapter adapter : ServiceLoader.load(ServerAdapter.class, cl)) {
+                java.util.Iterator<ServerAdapter> providers = ServiceLoader.load(ServerAdapter.class, cl).iterator();
+                while (providers.hasNext()) {
+                    ServerAdapter adapter;
+                    try {
+                        adapter = providers.next();
+                    } catch (java.util.ServiceConfigurationError | LinkageError failure) {
+                        failures.add(jar.getFileName() + ": " + failure);
+                        continue;
+                    }
                     if (adapter.getClass().getClassLoader() != cl) continue;
                     try {
                         if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
