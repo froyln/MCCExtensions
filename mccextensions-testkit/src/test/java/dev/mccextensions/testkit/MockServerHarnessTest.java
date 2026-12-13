@@ -252,4 +252,21 @@ public class MockServerHarnessTest {
         assertFalse(server.isShutdownRequested());
         assertNull(server.lastStagedRestoreArchive());
     }
+
+    @Test
+    public void reentrantShutdownRunsOnceAndBlocksLateWork() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        int[] calls = {0};
+        Extension extension = new Extension() {
+            private ExtensionContext context;
+            public void onInitialize(ExtensionContext ctx) { context = ctx; }
+            public void onShutdown(dev.mccextensions.api.ShutdownContext ctx) {
+                if (++calls[0] == 1) server.shutdownExtension(this);
+                assertThrows(IllegalStateException.class, () -> context.scheduler().runAsync(() -> {}));
+            }
+        };
+        server.loadExtension(extension, metadata("demo"));
+        server.shutdownExtension(extension);
+        assertEquals(1, calls[0]);
+    }
 }

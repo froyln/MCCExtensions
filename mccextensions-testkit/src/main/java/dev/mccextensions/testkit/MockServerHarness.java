@@ -121,6 +121,7 @@ public final class MockServerHarness {
     }
 
     private final Map<Extension, List<EventListener<?>>> lifecycleListeners = new java.util.IdentityHashMap<>();
+    private final Set<Extension> stopping = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final Set<String> activeIds = new LinkedHashSet<>();
     private final Map<Extension, List<Runnable>> registrations = new java.util.IdentityHashMap<>();
 
@@ -184,12 +185,13 @@ public final class MockServerHarness {
     }
 
     public void shutdownExtension(Extension extension) {
-        if (!registrations.containsKey(extension)) return;
+        if (!registrations.containsKey(extension) || !stopping.add(extension)) return;
         try {
             dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SHUTTING_DOWN), lifecycleListeners.get(extension));
             extension.onShutdown(() -> "test-shutdown");
         } finally {
             unregister(extension);
+            stopping.remove(extension);
         }
     }
 
@@ -387,7 +389,9 @@ public final class MockServerHarness {
 
     private ExtensionContext createContext(Extension extension, ExtensionMetadata meta, Path extDataDir, List<Runnable> undo) {
         Runnable ensureActive = () -> {
-            if (registrations.get(extension) != undo) throw new IllegalStateException("Inactive extension: " + meta.id());
+            if (stopping.contains(extension) || registrations.get(extension) != undo) {
+                throw new IllegalStateException("Inactive extension: " + meta.id());
+            }
         };
         Logger log = Logger.getLogger("mccextensions.test." + meta.id());
         RuleRegistry ruleRegistry = new RuleRegistry() {
