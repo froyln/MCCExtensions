@@ -48,4 +48,16 @@ public class MccExtensionsPluginTest {
         assertThrows(org.gradle.api.GradleException.class, () -> RunDevServerTask.installExtension(home, jar.toFile()));
         assertArrayEquals(new byte[]{2}, Files.readAllBytes(target));
     }
+
+    @Test
+    public void retainsModifiedPreviousVersion() throws Exception {
+        Path home = ProjectBuilder.builder().build().getProjectDir().toPath();
+        Path extensions = Files.createDirectories(home.resolve("extensions"));
+        Path jar = Files.write(home.resolve("one.jar"), new byte[]{1});
+        RunDevServerTask.installExtension(home, jar.toFile());
+        Files.write(extensions.resolve("one.jar"), new byte[]{2});
+        RunDevServerTask.installExtension(home, Files.move(jar, home.resolve("two.jar")).toFile());
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(extensions.resolve("one.jar")));
+        assertTrue(Files.exists(extensions.resolve("two.jar")));
+    }
 }

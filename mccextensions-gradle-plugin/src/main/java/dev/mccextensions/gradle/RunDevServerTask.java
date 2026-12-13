@@ -138,7 +138,10 @@ public abstract class RunDevServerTask extends DefaultTask {
         }
         Path stale = extensions.resolve(previous).normalize();
         if (extensions.equals(stale.getParent()) && previous.endsWith(".jar") && !target.equals(stale)) {
-            Files.deleteIfExists(stale);
+            if (record.size() == 2 && Files.isRegularFile(stale)
+                    && VerifyExtensionJarTask.sha256(stale.toFile()).equals(record.get(1))) {
+                Files.delete(stale);
+            }
         }
         Files.write(marker, java.util.Arrays.asList(extJar.getName(), digest), StandardCharsets.UTF_8);
     }
