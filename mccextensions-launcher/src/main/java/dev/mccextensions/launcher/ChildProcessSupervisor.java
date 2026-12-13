@@ -337,6 +337,9 @@ public final class ChildProcessSupervisor {
         public AdapterMatch(ServerAdapter adapter, Path adapterJar, MatchResult match) {
             this.providerClass = adapter.getClass().getName();
             this.adapterId = adapter.id();
+            if (adapterId == null || adapterId.trim().isEmpty() || !adapterId.equals(adapterId.trim())) {
+                throw new IllegalArgumentException("Invalid adapter ID from " + providerClass);
+            }
             this.adapterVersion = adapter.version();
             SemVer.parse(adapterVersion);
             this.adapterJar = adapterJar;
