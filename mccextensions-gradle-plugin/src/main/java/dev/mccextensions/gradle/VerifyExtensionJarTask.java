@@ -30,6 +30,15 @@ public abstract class VerifyExtensionJarTask extends DefaultTask {
     @TaskAction
     public void verify() {
         File jar = getExtensionJar().get().getAsFile();
+        File out = getChecksumFile().get().getAsFile();
+        try {
+            if (Files.exists(out.toPath()) && Files.isSameFile(jar.toPath(), out.toPath())) {
+                throw new GradleException("Checksum and extension JAR must be separate files");
+            }
+            if (Files.isRegularFile(out.toPath())) Files.delete(out.toPath());
+        } catch (IOException failure) {
+            throw new GradleException("Cannot invalidate old checksum " + out, failure);
+        }
         try (JarFile jf = new JarFile(jar)) {
             ExtensionMetadata.verifyJar(jf);
             Enumeration<JarEntry> entries = jf.entries();
@@ -48,7 +57,6 @@ public abstract class VerifyExtensionJarTask extends DefaultTask {
 
         try {
             String sha256 = sha256(jar);
-            File out = getChecksumFile().get().getAsFile();
             out.getParentFile().mkdirs();
             Files.write(out.toPath(), (sha256 + "  " + jar.getName() + "\n").getBytes(StandardCharsets.UTF_8));
             getLogger().lifecycle("Verified MCCExtension JAR {} (Java 8, sha256={})", jar.getName(), sha256);
