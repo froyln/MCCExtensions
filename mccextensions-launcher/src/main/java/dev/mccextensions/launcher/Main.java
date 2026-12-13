@@ -164,15 +164,17 @@ public final class Main {
             System.out.println("No extension JARs found in " + extensionsDir);
             return 0;
         }
+        boolean valid = true;
         for (Path jar : jars) {
             try {
                 ExtensionMetadata meta = verifyExtensionJar(jar);
                 System.out.println(meta.id() + " v" + meta.version() + " (" + jar.getFileName() + ")");
             } catch (Exception e) {
+                valid = false;
                 System.out.println("INVALID (" + jar.getFileName() + "): " + e.getMessage());
             }
         }
-        return 0;
+        return valid ? 0 : 1;
     }
 
     public static ExtensionMetadata verifyExtensionJar(Path jar) throws IOException {
