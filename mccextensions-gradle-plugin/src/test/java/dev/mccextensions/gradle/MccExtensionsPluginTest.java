@@ -4,6 +4,8 @@ import org.junit.Test;
 import org.gradle.api.Project;
 import org.gradle.testfixtures.ProjectBuilder;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.Assert.*;
 
@@ -35,5 +37,15 @@ public class MccExtensionsPluginTest {
         assertThrows(org.gradle.api.GradleException.class, verify::verify);
         assertFalse(checksum.exists());
         assertEquals(new File(jar.getPath() + ".sha256"), verify.getChecksumFile().getAsFile().get());
+    }
+
+    @Test
+    public void preservesUnmanagedTarget() throws Exception {
+        Path home = ProjectBuilder.builder().build().getProjectDir().toPath();
+        Path jar = Files.write(home.resolve("demo.jar"), new byte[]{1});
+        Path target = Files.createDirectories(home.resolve("extensions")).resolve("demo.jar");
+        Files.write(target, new byte[]{2});
+        assertThrows(org.gradle.api.GradleException.class, () -> RunDevServerTask.installExtension(home, jar.toFile()));
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(target));
     }
 }

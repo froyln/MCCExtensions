@@ -65,7 +65,7 @@ public abstract class VerifyExtensionJarTask extends DefaultTask {
         }
     }
 
-    private static String sha256(File file) throws Exception {
+    static String sha256(File file) throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         try (InputStream is = new FileInputStream(file)) {
             byte[] buf = new byte[8192];

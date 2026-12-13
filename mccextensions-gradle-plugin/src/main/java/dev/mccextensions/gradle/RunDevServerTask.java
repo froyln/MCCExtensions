@@ -76,18 +76,7 @@ public abstract class RunDevServerTask extends DefaultTask {
                     + eula + " only if you agree.");
         }
 
-        // Clean stale extension JARs and copy freshly built extension
-        Path marker = home.resolve(".dev-extension");
-        Path target = extensionsDir.resolve(extJar.getName());
-        Files.copy(extJar.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
-        if (Files.isRegularFile(marker)) {
-            String previous = new String(Files.readAllBytes(marker), StandardCharsets.UTF_8);
-            Path stale = extensionsDir.resolve(previous).normalize();
-            if (extensionsDir.equals(stale.getParent()) && previous.endsWith(".jar") && !target.equals(stale)) {
-                Files.deleteIfExists(stale);
-            }
-        }
-        Files.write(marker, extJar.getName().getBytes(StandardCharsets.UTF_8));
+        installExtension(home, extJar);
 
         String extraJvm = getDebug().get()
                 ? "    - \"-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=" + getDebugPort().get() + "\"\n"
@@ -127,6 +116,31 @@ public abstract class RunDevServerTask extends DefaultTask {
         if (exit != 0) {
             throw new GradleException("Dev server exited with non-zero code: " + exit);
         }
+    }
+
+    static void installExtension(Path home, File extJar) throws Exception {
+        Path extensions = home.resolve("extensions");
+        Path marker = home.resolve(".dev-extension");
+        Path target = extensions.resolve(extJar.getName());
+        List<String> record = Files.isRegularFile(marker)
+                ? Files.readAllLines(marker, StandardCharsets.UTF_8) : java.util.Collections.emptyList();
+        String previous = record.isEmpty() ? "" : record.get(0);
+        String digest = VerifyExtensionJarTask.sha256(extJar);
+        if (Files.exists(target)) {
+            String installed = VerifyExtensionJarTask.sha256(target.toFile());
+            boolean owned = previous.equals(extJar.getName()) && record.size() == 2 && installed.equals(record.get(1));
+            if (!owned && !installed.equals(digest)) {
+                throw new GradleException("Refusing to replace an unmanaged extension: " + target);
+            }
+            if (!installed.equals(digest)) Files.copy(extJar.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
+        } else {
+            Files.copy(extJar.toPath(), target);
+        }
+        Path stale = extensions.resolve(previous).normalize();
+        if (extensions.equals(stale.getParent()) && previous.endsWith(".jar") && !target.equals(stale)) {
+            Files.deleteIfExists(stale);
+        }
+        Files.write(marker, java.util.Arrays.asList(extJar.getName(), digest), StandardCharsets.UTF_8);
     }
 
     static String yamlString(Object value) {
