@@ -159,13 +159,25 @@ public final class ChildProcessSupervisor {
             int exitCode;
             try {
                 exitCode = child.waitFor();
+            } catch (InterruptedException interrupted) {
+                gracefulStop.run();
+                while (child.isAlive()) {
+                    child.destroyForcibly();
+                    try {
+                        child.waitFor();
+                    } catch (InterruptedException again) {
+                        interrupted.addSuppressed(again);
+                    }
+                }
+                Thread.currentThread().interrupt();
+                throw interrupted;
             } finally {
                 console.detach();
-            }
-            try {
-                Runtime.getRuntime().removeShutdownHook(shutdownHook);
-            } catch (IllegalStateException ignored) {
-                // JVM already shutting down
+                try {
+                    Runtime.getRuntime().removeShutdownHook(shutdownHook);
+                } catch (IllegalStateException ignored) {
+                    // JVM already shutting down
+                }
             }
             outPump.join(2000L);
             errPump.join(2000L);
