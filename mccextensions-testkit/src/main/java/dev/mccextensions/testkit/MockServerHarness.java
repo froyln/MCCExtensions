@@ -66,7 +66,9 @@ public final class MockServerHarness {
     private final Map<String, String> savedCarpetConf = new java.util.TreeMap<>(java.util.Comparator.comparing(key -> key.toLowerCase(Locale.ENGLISH)));
     private final List<MockTask> tickTasks = new ArrayList<>();
     private long tick;
-    private final List<MockTask> delayedTasks = new ArrayList<>();
+    private long sequence;
+    private final java.util.NavigableSet<MockTask> delayedTasks = new java.util.TreeSet<>(
+            java.util.Comparator.comparingLong((MockTask task) -> task.due).thenComparingLong(task -> task.order));
     private long elapsedMillis;
     private final List<String> broadcasts = new ArrayList<>();
     private final List<String> consoleCommands = new ArrayList<>();
@@ -336,9 +338,9 @@ public final class MockServerHarness {
     public void advanceTimeMillis(long millis) {
         if (millis < 0) throw new IllegalArgumentException("Time cannot move backwards");
         long end = Math.addExact(elapsedMillis, millis);
-        while (!delayedTasks.isEmpty() && delayedTasks.get(0).due <= end) {
-            MockTask task = delayedTasks.remove(0);
-            task.owner.remove(task.cleanup);
+        while (!delayedTasks.isEmpty() && delayedTasks.first().due <= end) {
+            MockTask task = delayedTasks.pollFirst();
+            task.owner.remove(task);
             elapsedMillis = task.due;
             task.run();
         }
@@ -505,6 +507,8 @@ public final class MockServerHarness {
             }
         };
 
+        Set<MockTask> tasks = new LinkedHashSet<>();
+        undo.add(() -> new ArrayList<>(tasks).forEach(MockTask::cancel));
         Scheduler scheduler = new Scheduler() {
             @Override public TaskHandle runAsync(Runnable task) {
                 ensureActive.run();
@@ -514,14 +518,12 @@ public final class MockServerHarness {
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
                 ensureActive.run();
                 if (delayMillis <= 0) return runAsync(task);
-                MockTask pending = new MockTask(task, Math.addExact(elapsedMillis, delayMillis), 0, delayedTasks, undo);
-                delayedTasks.sort(java.util.Comparator.comparingLong(entry -> entry.due));
-                return pending;
+                return new MockTask(task, Math.addExact(elapsedMillis, delayMillis), 0, delayedTasks, tasks);
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
                 ensureActive.run();
                 if (periodTicks <= 0) throw new IllegalArgumentException("periodTicks must be > 0");
-                return new MockTask(task, tick + 1 + Math.max(0, initialDelayTicks), periodTicks, tickTasks, undo);
+                return new MockTask(task, tick + 1 + Math.max(0, initialDelayTicks), periodTicks, tickTasks, tasks);
             }
         };
 
@@ -569,23 +571,23 @@ public final class MockServerHarness {
         };
     }
 
-    private static final class MockTask implements Scheduler.TaskHandle {
+    private final class MockTask implements Scheduler.TaskHandle {
+        private final long order = sequence++;
         private final Runnable action;
         private final int period;
-        private final List<MockTask> queue;
-        private final List<Runnable> owner;
-        private final Runnable cleanup = this::cancel;
+        private final java.util.Collection<MockTask> queue;
+        private final Set<MockTask> owner;
         private long due;
         private boolean cancelled;
 
-        MockTask(Runnable action, long due, int period, List<MockTask> queue, List<Runnable> owner) {
+        MockTask(Runnable action, long due, int period, java.util.Collection<MockTask> queue, Set<MockTask> owner) {
             this.action = action;
             this.due = due;
             this.period = period;
             this.queue = queue;
             this.owner = owner;
             queue.add(this);
-            owner.add(cleanup);
+            owner.add(this);
         }
 
         void run() {
@@ -601,7 +603,7 @@ public final class MockServerHarness {
             if (cancelled) return;
             cancelled = true;
             queue.remove(this);
-            owner.remove(cleanup);
+            owner.remove(this);
         }
 
         @Override public boolean isCancelled() { return cancelled; }

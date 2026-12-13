@@ -441,4 +441,19 @@ public class MockServerHarnessTest {
         server.shutdownExtension(ext);
         assertTrue(server.loadExtension(ctx -> {}, metadata("demo")));
     }
+
+    @Test
+    public void equalDeadlinesKeepRegistrationOrder() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        java.util.List<Integer> order = new java.util.ArrayList<>();
+        server.loadExtension(ctx -> {
+            for (int i = 0; i < 1000; i++) {
+                int value = i;
+                ctx.scheduler().scheduleAsync(() -> order.add(value), 10);
+            }
+        }, metadata("demo"));
+        server.advanceTimeMillis(10);
+        assertEquals(1000, order.size());
+        for (int i = 0; i < order.size(); i++) assertEquals(i, order.get(i).intValue());
+    }
 }
