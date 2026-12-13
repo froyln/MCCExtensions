@@ -116,9 +116,7 @@ public final class LauncherConfig {
             Map<String, Object> builtIn = mapVal(features, "builtIn");
             if (builtIn != null) {
                 for (Map.Entry<String, Object> e : builtIn.entrySet()) {
-                    if (e.getValue() != null) {
-                        cfg.builtInFeatures.put(e.getKey(), strVal(builtIn, e.getKey(), null));
-                    }
+                    cfg.builtInFeatures.put(e.getKey(), strVal(builtIn, e.getKey(), null));
                 }
             }
         }
@@ -225,8 +223,8 @@ public final class LauncherConfig {
     }
 
     private static String strVal(Map<String, Object> section, String key, String def) {
+        if (!section.containsKey(key)) return def;
         Object value = section.get(key);
-        if (value == null) return def;
         if (value instanceof String || value instanceof Number || value instanceof Boolean) {
             return String.valueOf(value);
         }

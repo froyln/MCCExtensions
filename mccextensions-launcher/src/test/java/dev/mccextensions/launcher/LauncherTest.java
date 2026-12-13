@@ -413,4 +413,16 @@ public class LauncherTest {
         Files.write(file, "features:\n  builtIn:\n    custom: enabled".getBytes(StandardCharsets.UTF_8));
         assertEquals("enabled", LauncherConfig.load(file).builtInFeatures.get("custom"));
     }
+
+    @Test
+    public void explicitNullIsNotAnOmittedScalarSetting() throws Exception {
+        Path file = tmp.newFile().toPath();
+        for (String yaml : new String[]{"server:\n  jar: null", "extensions:\n  failurePolicy: ~",
+                "features:\n  builtIn:\n    custom: null"}) {
+            Files.write(file, yaml.getBytes(StandardCharsets.UTF_8));
+            assertThrows(IllegalArgumentException.class, () -> LauncherConfig.load(file));
+        }
+        Files.write(file, "server: {}".getBytes(StandardCharsets.UTF_8));
+        assertEquals("server.jar", LauncherConfig.load(file).serverJar);
+    }
 }
