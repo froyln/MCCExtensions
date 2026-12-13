@@ -241,4 +241,10 @@ public class ApiCoreTest {
         assertThrows(IllegalArgumentException.class, () -> RuleDefinition.string("text", "ok")
                 .desc("Test").options("ok", null).build());
     }
+
+    @Test
+    public void rejectsDuplicateMetadataFields() throws Exception {
+        String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
+        assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"id\":\"second\"}"));
+    }
 }

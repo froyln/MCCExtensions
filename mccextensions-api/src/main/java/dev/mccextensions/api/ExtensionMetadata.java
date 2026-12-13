@@ -1,6 +1,10 @@
 package dev.mccextensions.api;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 
@@ -161,28 +165,31 @@ public final class ExtensionMetadata {
 
     public static ExtensionMetadata parse(Reader reader) {
         try {
-            ExtensionMetadata meta = GSON.fromJson(reader, ExtensionMetadata.class);
+            JsonReader input = new JsonReader(reader);
+            input.setLenient(true);
+            input.beginObject();
+            JsonObject fields = new JsonObject();
+            while (input.hasNext()) {
+                String key = input.nextName();
+                if (fields.has(key)) throw new IllegalArgumentException("Duplicate metadata field: " + key);
+                fields.add(key, GSON.getAdapter(JsonElement.class).read(input));
+            }
+            input.endObject();
+            if (input.peek() != JsonToken.END_DOCUMENT) throw new IllegalArgumentException("Trailing metadata");
+            ExtensionMetadata meta = GSON.fromJson(fields, ExtensionMetadata.class);
             if (meta == null) {
                 throw new IllegalArgumentException("Empty mccextension.json");
             }
             meta.validate();
             return meta;
-        } catch (JsonParseException e) {
+        } catch (JsonParseException | IOException | IllegalStateException e) {
             throw new IllegalArgumentException("Invalid mccextension.json: " + e.getMessage(), e);
         }
     }
 
     public static ExtensionMetadata parse(String json) {
-        try {
-            ExtensionMetadata meta = GSON.fromJson(json, ExtensionMetadata.class);
-            if (meta == null) {
-                throw new IllegalArgumentException("Empty mccextension.json");
-            }
-            meta.validate();
-            return meta;
-        } catch (JsonParseException e) {
-            throw new IllegalArgumentException("Invalid mccextension.json: " + e.getMessage(), e);
-        }
+        if (json == null) throw new IllegalArgumentException("Empty mccextension.json");
+        return parse(new java.io.StringReader(json));
     }
 
     public void validate() {
