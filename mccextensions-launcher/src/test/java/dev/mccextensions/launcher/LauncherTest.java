@@ -463,7 +463,7 @@ public class LauncherTest {
     @Test
     public void listSignalsInvalidJars() throws Exception {
         Path home = tmp.newFolder().toPath();
-        Files.createFile(Files.createDirectory(home.resolve("extensions")).resolve("broken.jar"));
+        Files.createFile(Files.createDirectory(home.resolve("extensions")).resolve("broken.JAR"));
         assertEquals(1, Main.execute(new String[]{"list", "--home", home.toString()}));
     }
 }

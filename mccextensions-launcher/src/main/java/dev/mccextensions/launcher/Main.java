@@ -156,7 +156,7 @@ public final class Main {
         }
         List<Path> jars = new ArrayList<>();
         try (Stream<Path> s = Files.list(extensionsDir)) {
-            s.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".jar"))
+            s.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar"))
              .sorted(Comparator.comparing(p -> p.getFileName().toString()))
              .forEach(jars::add);
         }

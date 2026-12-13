@@ -233,7 +233,7 @@ public final class ChildProcessSupervisor {
         List<Path> adapterJars = new ArrayList<>();
         if (Files.isDirectory(adaptersDir)) {
             try (java.util.stream.Stream<Path> s = Files.list(adaptersDir)) {
-                s.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".jar"))
+                s.filter(p -> Files.isRegularFile(p) && p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar"))
                  .sorted().forEach(adapterJars::add);
             }
         }
