@@ -43,4 +43,6 @@ Copy your adapter JAR to `.dev-server/mccextensions/adapters/`. The first launch
 
 Runs a disposable `.dev-server/` with `verifyBytecode: true`, `failurePolicy: fail-fast`, and JDWP listening on port `5005`.
 
-Place the matching adapter’s `-all.jar` in `.dev-server/mccextensions/adapters/` before running the task. The task uses automatic adapter selection.
+Place the matching adapter’s `-all.jar` in `.dev-server/mccextensions/adapters/` before running the task. Generated configurations use automatic adapter selection. Edit the dev home’s config.yml to pin an adapter. The task preserves custom configurations, including ones from older plugin versions. While a custom file exists, it overrides generated server and debug settings. Move it aside to resume generation.
+
+The plugin tracks installed extension JARs by filename and SHA-256. It preserves modified older versions. Move those out of the extensions directory before starting another version of the same extension.

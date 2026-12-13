@@ -99,7 +99,9 @@ public abstract class RunDevServerTask extends DefaultTask {
                 + "  directory: \"extensions\"\n"
                 + "  configDirectory: \"config\"\n"
                 + "  failurePolicy: \"fail-fast\"\n";
-        Files.write(home.resolve("config.yml"), configYml.getBytes(StandardCharsets.UTF_8));
+        if (!updateConfig(home, configYml)) {
+            getLogger().lifecycle("Using existing custom config.yml. Generated JVM and server settings are disabled.");
+        }
 
         List<String> cmd = new ArrayList<>();
         cmd.add(getJava8Executable().get());
@@ -116,6 +118,19 @@ public abstract class RunDevServerTask extends DefaultTask {
         if (exit != 0) {
             throw new GradleException("Dev server exited with non-zero code: " + exit);
         }
+    }
+
+    static boolean updateConfig(Path home, String yaml) throws Exception {
+        Path config = home.resolve("config.yml");
+        Path marker = home.resolve(".dev-config.sha256");
+        if (Files.exists(config) && (!Files.isRegularFile(marker)
+                || !VerifyExtensionJarTask.sha256(config.toFile()).equals(
+                        new String(Files.readAllBytes(marker), StandardCharsets.UTF_8)))) {
+            return false;
+        }
+        Files.write(config, yaml.getBytes(StandardCharsets.UTF_8));
+        Files.write(marker, VerifyExtensionJarTask.sha256(config.toFile()).getBytes(StandardCharsets.UTF_8));
+        return true;
     }
 
     static void installExtension(Path home, File extJar) throws Exception {

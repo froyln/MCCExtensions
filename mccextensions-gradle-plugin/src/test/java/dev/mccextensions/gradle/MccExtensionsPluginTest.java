@@ -60,4 +60,14 @@ public class MccExtensionsPluginTest {
         assertArrayEquals(new byte[]{2}, Files.readAllBytes(extensions.resolve("one.jar")));
         assertTrue(Files.exists(extensions.resolve("two.jar")));
     }
+
+    @Test
+    public void regeneratesOnlyUneditedConfiguration() throws Exception {
+        Path home = ProjectBuilder.builder().build().getProjectDir().toPath();
+        assertTrue(RunDevServerTask.updateConfig(home, "first"));
+        assertTrue(RunDevServerTask.updateConfig(home, "second"));
+        Files.write(home.resolve("config.yml"), new byte[]{1});
+        assertFalse(RunDevServerTask.updateConfig(home, "third"));
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(home.resolve("config.yml")));
+    }
 }
