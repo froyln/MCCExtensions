@@ -199,4 +199,15 @@ public class ApiCoreTest {
         assertFalse(rule.validator().validate(null, "0").isValid());
         assertTrue(rule.validator().validate(null, "ops").isValid());
     }
+
+    @Test
+    public void rejectNullVersionsButKeepOmittedDefaults() {
+        String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\"";
+        ExtensionMetadata meta = ExtensionMetadata.parse(base + "}");
+        assertEquals(1, meta.schemaVersion());
+        assertEquals(8, meta.javaVersion());
+        for (String field : new String[]{"schemaVersion", "javaVersion"}) {
+            assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + ",\"" + field + "\":null}"));
+        }
+    }
 }

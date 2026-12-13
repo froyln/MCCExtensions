@@ -111,14 +111,14 @@ public final class ExtensionMetadata {
     public static final Pattern ID_PATTERN = Pattern.compile("^[a-z][a-z0-9_-]{1,47}$");
     private static final Gson GSON = new GsonBuilder().create();
 
-    private int schemaVersion = 1;
+    private Integer schemaVersion = 1;
     private String id;
     private String name;
     private String version;
     private String description = "";
     private List<String> authors = new ArrayList<>();
     private String license = "";
-    private int javaVersion = 8;
+    private Integer javaVersion = 8;
     private String entrypoint;
     private String apiVersion;
     private CapabilitiesSection capabilities = new CapabilitiesSection();
@@ -188,7 +188,7 @@ public final class ExtensionMetadata {
     }
 
     public void validate() {
-        if (schemaVersion != 1) {
+        if (schemaVersion == null || schemaVersion != 1) {
             throw new IllegalArgumentException("Unsupported mccextension.json schemaVersion: " + schemaVersion);
         }
         if (id == null || !ID_PATTERN.matcher(id).matches()) {
@@ -208,7 +208,7 @@ public final class ExtensionMetadata {
             throw new IllegalArgumentException("Extension '" + id + "' missing apiVersion");
         }
         SemVer.validateRange(apiVersion);
-        if (javaVersion != 8) {
+        if (javaVersion == null || javaVersion != 8) {
             throw new IllegalArgumentException("Extension '" + id + "' must target javaVersion 8, got " + javaVersion);
         }
         if (capabilities == null) capabilities = new CapabilitiesSection();
