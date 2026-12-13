@@ -38,7 +38,7 @@ public abstract class VerifyExtensionJarTask extends DefaultTask {
                 String name = entry.getName();
                 if (name.endsWith(".class") && !name.equals("module-info.class")) {
                     try (InputStream in = jf.getInputStream(entry)) {
-                        new ClassReader(in);
+                        new ClassReader(in).accept(new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {}, 0);
                     }
                 }
             }

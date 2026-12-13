@@ -488,4 +488,13 @@ public class LauncherTest {
         assertFalse(Files.exists(receipt));
         assertFalse(StagedRestoreExecutor.hasPendingRestore(server));
     }
+
+    @Test
+    public void verificationRejectsTruncatedHelperClass() throws Exception {
+        Path jar = entryJar(Demo.class);
+        try (java.nio.file.FileSystem zip = java.nio.file.FileSystems.newFileSystem(jar, (ClassLoader) null)) {
+            Files.write(zip.getPath("/Helper.class"), new byte[]{-54, -2, -70, -66, 0, 0, 0, 52});
+        }
+        assertThrows(java.io.IOException.class, () -> Main.verifyExtensionJar(jar));
+    }
 }

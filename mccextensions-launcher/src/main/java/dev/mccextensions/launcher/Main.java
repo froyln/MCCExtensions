@@ -179,7 +179,20 @@ public final class Main {
 
     public static ExtensionMetadata verifyExtensionJar(Path jar) throws IOException {
         try (JarFile jf = new JarFile(jar.toFile())) {
-            return ExtensionMetadata.verifyJar(jf);
+            ExtensionMetadata metadata = ExtensionMetadata.verifyJar(jf);
+            java.util.Enumeration<java.util.jar.JarEntry> entries = jf.entries();
+            while (entries.hasMoreElements()) {
+                java.util.jar.JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (!name.endsWith(".class") || "module-info.class".equals(name)) continue;
+                try (java.io.InputStream in = jf.getInputStream(entry)) {
+                    new org.objectweb.asm.ClassReader(in).accept(
+                            new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {}, 0);
+                } catch (RuntimeException malformed) {
+                    throw new IOException("Invalid class structure: " + name, malformed);
+                }
+            }
+            return metadata;
         }
     }
 
