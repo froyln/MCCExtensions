@@ -161,7 +161,7 @@ public final class MockServerHarness {
 
     private void notifyLoaded(Extension extension, Set<String> existingRules) {
         // Apply saved carpet.conf values
-        for (Map.Entry<String, String> e : savedCarpetConf.entrySet()) {
+        for (Map.Entry<String, String> e : new LinkedHashMap<>(savedCarpetConf).entrySet()) {
             if (!existingRules.contains(e.getKey().toLowerCase(Locale.ENGLISH))) {
                 setRule(e.getKey(), e.getValue(), true, DefaultAction.NONE);
             }

@@ -332,4 +332,17 @@ public class MockServerHarnessTest {
         assertTrue(server.removeRuleDefault("count"));
         assertEquals("2 2 null ", seen.toString());
     }
+
+    @Test
+    public void savedRuleCallbacksMayAddMoreDefaults() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        server.putSavedCarpetConf("alpha", "2").putSavedCarpetConf("beta", "3");
+        server.loadExtension(ctx -> {
+            ctx.rules().register(RuleDefinition.integer("alpha", 1).desc("Alpha").build())
+                    .onChange((change, old, value) -> server.putSavedCarpetConf("other", "4"));
+            ctx.rules().register(RuleDefinition.integer("beta", 1).desc("Beta").build());
+        }, metadata("demo"));
+        assertEquals("3", server.getRule("beta"));
+        assertEquals("4", server.savedCarpetConf().get("other"));
+    }
 }
