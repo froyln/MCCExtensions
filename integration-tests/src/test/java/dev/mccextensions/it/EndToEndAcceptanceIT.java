@@ -281,7 +281,11 @@ public class EndToEndAcceptanceIT {
         Files.copy(sampleExtJar, installedJar);
         Path provider = compileExtensionJar(tmp.newFolder("provider").toPath(), "fixture/shared/Provider.java",
                 "package fixture.shared; public class Provider implements dev.mccextensions.api.Extension {"
-                        + "public void onInitialize(dev.mccextensions.api.ExtensionContext c) {} }",
+                        + "private dev.mccextensions.api.ExtensionContext context;"
+                        + "public void onInitialize(dev.mccextensions.api.ExtensionContext c) { context = c; }"
+                        + "public void onRulesApplied(dev.mccextensions.api.RuleSnapshot snap) {"
+                        + "context.rules().register(dev.mccextensions.api.rule.RuleDefinition"
+                        + ".bool(\"afterCapture\", true).desc(\"Late rule\").build()); } }",
                 "{\"id\":\"shared\",\"name\":\"Shared\",\"version\":\"1.0.0\",\"apiVersion\":\"*\","
                         + "\"entrypoint\":\"fixture.shared.Provider\",\"exports\":[\"fixture.shared\"]}", "provider.jar");
         Files.copy(provider, installedJar.resolveSibling("provider.jar"));
@@ -289,6 +293,7 @@ public class EndToEndAcceptanceIT {
         // Run 1: extension installed — set persistent Carpet rules & run extension command
         ManagedServerRun run1 = startLauncher(home, false);
         assertTrue("Run 1 failed to boot:\n" + run1.logs(), run1.waitForLog("Done (", 45));
+        assertTrue(run1.logs(), run1.waitForLog("SHARED_RULE_SNAPSHOT", 5));
         assertFalse(Files.exists(serverDir.resolve(".mccextensions-pending-restore.json")));
         Path blockedWrite = serverDir.resolve("world/carpet.conf");
         Path original = blockedWrite.resolveSibling("original.conf");
@@ -698,7 +703,9 @@ public class EndToEndAcceptanceIT {
                 + "public class SampleExtension implements Extension {\n"
                 + "  private RuleHandle<Boolean> enabled;\n"
                 + "  private RuleHandle<Integer> limit;\n"
+                + "  private ExtensionContext context;\n"
                 + "  public void onInitialize(ExtensionContext ctx) {\n"
+                + "    context = ctx;\n"
                 + "    try { ctx.lifecycle().requestStagedRestore(ctx.dataDirectory().resolve(\"disabled.zip\"), \"world\", true);\n"
                 + "      throw new AssertionError(\"Disabled restore was accepted\"); } catch (IllegalStateException expected) {}\n"
                 + "    try { Class.forName(\"fixture.shared.Provider\"); } catch (ClassNotFoundException e) { throw new AssertionError(e); }\n"
@@ -722,6 +729,8 @@ public class EndToEndAcceptanceIT {
                 + "      .executor(c -> c.messages().send(c.sender(), TextComponent.plain(\"SAMPLECMD_PONG limit=\" + limit.get()))).build());\n"
                 + "  }\n"
                 + "  public void onRulesApplied(RuleSnapshot snap) {\n"
+                + "    if (context.rules().hasRule(\"afterCapture\") && !snap.allValues().containsKey(\"afterCapture\"))\n"
+                + "      System.out.println(\"SHARED_RULE_SNAPSHOT\");\n"
                 + "    System.out.println(\"SAMPLE_RULES_APPLIED enabled=\" + enabled.get() + \" limit=\" + limit.get());\n"
                 + "  }\n"
                 + "}\n";

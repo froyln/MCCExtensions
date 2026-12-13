@@ -3,6 +3,7 @@ package dev.mccextensions.runtime;
 import dev.mccextensions.api.Extension;
 import dev.mccextensions.api.ExtensionContext;
 import dev.mccextensions.api.ExtensionMetadata;
+import dev.mccextensions.api.RuleSnapshot;
 import dev.mccextensions.api.ShutdownContext;
 import dev.mccextensions.api.adapter.AdapterConfig;
 import dev.mccextensions.api.adapter.ServerAdapter;
@@ -252,9 +253,11 @@ public final class MCCExtensionsRuntime {
     }
 
     public void onAfterApplyCarpetConf() {
+        if (loadedExtensions.isEmpty()) return;
+        RuleSnapshot snapshot = ruleRegistry.snapshot();
         for (LoadedExtension ext : loadedExtensions) {
             try {
-                ext.instance.onRulesApplied(ruleRegistry.snapshot());
+                ext.instance.onRulesApplied(snapshot);
             } catch (Throwable t) {
                 System.err.println("[MCCExtensions] onRulesApplied failed for '" + ext.metadata.id() + "': " + t);
             }
