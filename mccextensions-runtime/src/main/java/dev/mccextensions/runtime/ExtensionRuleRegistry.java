@@ -151,9 +151,14 @@ public final class ExtensionRuleRegistry {
         return set(ruleName, rawValue, fromConfig, null);
     }
 
-    @SuppressWarnings("unchecked")
     boolean set(String ruleName, String rawValue, boolean fromConfig,
                 java.util.function.BiPredicate<String, String> persist) {
+        return set(ruleName, rawValue, fromConfig, persist, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean set(String ruleName, String rawValue, boolean fromConfig,
+                        java.util.function.BiPredicate<String, String> persist, boolean lockedReset) {
         RegisteredRule<Object> r = (RegisteredRule<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (r == null) return false;
         Object parsed = RuleDefinition.parseValue(r.def.type(), rawValue);
@@ -165,7 +170,7 @@ public final class ExtensionRuleRegistry {
             @Override public boolean fromConfig() { return fromConfig; }
         };
 
-        if (r.def.validator() != null) {
+        if (!lockedReset && r.def.validator() != null) {
             try {
                 ValidationResult res = r.def.validator().validate(ctx, parsed);
                 if (res == null || !res.isValid()) {
@@ -235,7 +240,11 @@ public final class ExtensionRuleRegistry {
 
     public void resetToVanilla(boolean carpetLocked) {
         for (RegisteredRule<?> r : rules.values()) {
-            set(r.def.name(), getDefault(r.def.name(), carpetLocked), false);
+            if (isLockedCommand(r.def, carpetLocked)) {
+                set(r.def.name(), "false", false, null, true);
+            } else {
+                set(r.def.name(), r.getDefaultAsString(), false);
+            }
         }
     }
 

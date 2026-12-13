@@ -638,4 +638,17 @@ public class RuntimeCoreTest {
         }
         assertEquals(Collections.singletonMap("other", "keep"), store.read(file).allEntries());
     }
+
+    @Test
+    public void commandLockTakesPrecedenceOverCustomValidators() {
+        ExtensionRuleRegistry registry = new ExtensionRuleRegistry();
+        registry.register("demo", RuleDefinition.commandPermission("commandDemo", "ops").desc("Command")
+                .validator((ctx, value) -> "ops".equals(value) ? ValidationResult.accept()
+                        : ValidationResult.reject("ops only")).build());
+        assertFalse(registry.set("commandDemo", "false", false));
+        registry.resetToVanilla(true);
+        assertEquals("false", registry.get("commandDemo"));
+        registry.resetToVanilla(false);
+        assertEquals("ops", registry.get("commandDemo"));
+    }
 }
