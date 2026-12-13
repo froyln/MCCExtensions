@@ -55,10 +55,8 @@ public final class ExtensionMetadata {
             }
             type.getConstructor();
         } catch (NoClassDefFoundError missing) {
-            // External dependency classes are only available at runtime.
-            if (metadata.dependencies().required().isEmpty() && metadata.dependencies().optional().isEmpty()) {
-                throw new IllegalStateException("Missing entrypoint dependency for " + name, missing);
-            }
+            throw new IllegalStateException("Cannot verify entrypoint " + name
+                    + " without class " + missing.getMessage(), missing);
         } catch (ReflectiveOperationException | LinkageError e) {
             throw new IllegalStateException("Cannot load " + name + " with a public no-argument constructor", e);
         }
