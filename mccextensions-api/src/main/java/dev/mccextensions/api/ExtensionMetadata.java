@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 public final class ExtensionMetadata {
     private static final List<String> FORBIDDEN_PREFIXES = Arrays.asList(
-            "java/", "javax/", "net/minecraft/", "carpet/", "dev/mccextensions/api/",
+            "java/", "javax/", "mccextensions/shaded/", "net/minecraft/", "carpet/", "dev/mccextensions/api/",
             "dev/mccextensions/runtime/", "dev/mccextensions/agent/", "dev/mccextensions/adapter/"
     );
 
