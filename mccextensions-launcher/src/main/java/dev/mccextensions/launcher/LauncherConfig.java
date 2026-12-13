@@ -210,7 +210,7 @@ public final class LauncherConfig {
                 + "  stdinEofStopsServer: true\n"
                 + "  passthroughLogs: true\n"
                 + "  stagedRestoreEnabled: true\n";
-        Files.createDirectories(file.getParent());
+        Files.createDirectories(file.toAbsolutePath().getParent());
         Files.write(file, content.getBytes(StandardCharsets.UTF_8));
     }
 
