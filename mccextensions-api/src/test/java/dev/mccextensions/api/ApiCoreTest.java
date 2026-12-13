@@ -229,4 +229,10 @@ public class ApiCoreTest {
             assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(json));
         }
     }
+
+    @Test
+    public void rejectsImpossiblePermissionOptions() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> RuleDefinition.commandPermission("cmd", "ops")
+                .desc("Test").options("ops", "junk").build());
+    }
 }

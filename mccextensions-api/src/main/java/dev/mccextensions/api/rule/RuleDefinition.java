@@ -283,6 +283,9 @@ public final class RuleDefinition<T> {
                 }
                 boolean containsDefault = false;
                 for (String opt : options) {
+                    if (commandPermission && !COMMAND_PERMISSION_OPTIONS.contains(opt)) {
+                        throw new IllegalArgumentException("Invalid permission option for rule " + name + ": " + opt);
+                    }
                     Object parsed;
                     if (type == Integer.class) {
                         parsed = Integer.valueOf(opt);
