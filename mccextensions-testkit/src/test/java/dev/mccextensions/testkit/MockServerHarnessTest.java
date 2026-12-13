@@ -409,4 +409,16 @@ public class MockServerHarnessTest {
                 + "\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",\"apiVersion\":\"99.0.0\"}");
         assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> fail(), meta));
     }
+
+    @Test
+    public void matchesAdapterIdentityAndVersion() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        ExtensionMetadata meta = ExtensionMetadata.parse("{\"id\":\"demo\",\"name\":\"Test\","
+                + "\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",\"adapters\":{\"other\":\"^2.0.0\"}}");
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> fail(), meta));
+        server.setServerIdentity("Carpet", "other");
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> fail(), meta));
+        server.setServerIdentity("Carpet", "other", "2.1.0");
+        assertTrue(server.loadExtension(ctx -> {}, meta));
+    }
 }

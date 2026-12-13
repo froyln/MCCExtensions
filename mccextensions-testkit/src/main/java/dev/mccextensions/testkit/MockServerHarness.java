@@ -1,6 +1,7 @@
 package dev.mccextensions.testkit;
 
 import dev.mccextensions.api.ApiVersion;
+import dev.mccextensions.api.SemVer;
 import dev.mccextensions.api.Extension;
 import dev.mccextensions.api.ExtensionContext;
 import dev.mccextensions.api.ExtensionMetadata;
@@ -54,6 +55,7 @@ import java.util.logging.Logger;
  */
 public final class MockServerHarness {
     private String modName = "Carpet";
+    private SemVer providerVersion = SemVer.parse("1.0.0");
     private String providerId = "mock";
     private final Path tempRoot;
     private final Path configDir;
@@ -102,6 +104,11 @@ public final class MockServerHarness {
     }
 
     public MockServerHarness setServerIdentity(String modName, String adapterId) {
+        return setServerIdentity(modName, adapterId, "1.0.0");
+    }
+
+    public MockServerHarness setServerIdentity(String modName, String adapterId, String adapterVersion) {
+        this.providerVersion = SemVer.parse(adapterVersion);
         this.modName = modName;
         this.providerId = adapterId;
         return this;
@@ -135,6 +142,12 @@ public final class MockServerHarness {
         if (registrations.containsKey(extension)) throw new IllegalStateException("Extension already loaded");
         if (!ApiVersion.CURRENT_SEMVER.satisfies(metadata.apiVersion())) {
             throw new IllegalStateException("Unsupported API version: " + metadata.apiVersion());
+        }
+        if (!metadata.adapters().isEmpty()) {
+            String range = metadata.adapters().get(providerId);
+            if (range == null || !providerVersion.satisfies(range)) {
+                throw new IllegalStateException("Incompatible mock adapter: " + providerId + " " + providerVersion);
+            }
         }
         for (String required : metadata.capabilities().required()) {
             if (!capabilityNames.contains(required)) {

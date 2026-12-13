@@ -11,6 +11,8 @@ harness.loadExtension(new MyExtension(), meta);
 assertEquals("true", harness.getRule("myRule"));
 ```
 
+The harness checks the API range and adapter requirements. The default adapter is `mock` version 1.0.0. Use `harness.setServerIdentity("Carpet", "example", "2.0.0")` to test a specific adapter.
+
 Fire a `TickEvent` with phase `START` for each simulated tick. Repeating tasks run before event listeners and stop on cancellation or extension unload.
 
 Use `harness.advanceTimeMillis(5000)` to advance delayed tasks by five seconds without sleeping. The clock is independent of ticks. Immediate tasks run inline.
