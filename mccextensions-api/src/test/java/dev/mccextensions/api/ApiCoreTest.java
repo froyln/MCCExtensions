@@ -220,4 +220,13 @@ public class ApiCoreTest {
         }
         assertEquals("another", ExtensionMetadata.parse(base + "\"another\"]}").conflicts().get(0));
     }
+
+    @Test
+    public void rejectSelfDependenciesBeforeGraphResolution() {
+        for (String kind : new String[]{"required", "optional"}) {
+            String json = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\","
+                    + "\"apiVersion\":\"*\",\"dependencies\":{\"" + kind + "\":{\"demo\":\"*\"}}}";
+            assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(json));
+        }
+    }
 }

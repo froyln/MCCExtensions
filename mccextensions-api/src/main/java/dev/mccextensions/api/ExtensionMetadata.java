@@ -233,10 +233,13 @@ public final class ExtensionMetadata {
         }
     }
 
-    private static void validateDependencies(Map<String, String> dependencies) {
+    private void validateDependencies(Map<String, String> dependencies) {
         dependencies.forEach((dependency, range) -> {
             if (dependency == null || !ID_PATTERN.matcher(dependency).matches()) {
                 throw new IllegalArgumentException("Invalid dependency id: " + dependency);
+            }
+            if (id.equals(dependency)) {
+                throw new IllegalArgumentException("Extension '" + id + "' cannot depend on itself");
             }
             SemVer.validateRange(range);
         });
