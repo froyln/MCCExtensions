@@ -68,6 +68,21 @@ public final class LauncherConfig {
         options.setAllowDuplicateKeys(false);
         SafeConstructor constructor = new SafeConstructor(options) {
             @Override
+            protected void constructMapping2ndStep(org.yaml.snakeyaml.nodes.MappingNode node,
+                                                   Map<Object, Object> mapping) {
+                for (org.yaml.snakeyaml.nodes.NodeTuple pair : node.getValue()) {
+                    Node value = pair.getValueNode();
+                    if (value instanceof ScalarNode && !Tag.NULL.equals(value.getTag())
+                            && pair.getKeyNode() instanceof ScalarNode) {
+                        String key = ((ScalarNode) pair.getKeyNode()).getValue();
+                        if (java.util.Arrays.asList("directory", "jar", "configDirectory", "javaExecutable",
+                                "minMemory", "maxMemory", "id").contains(key)) value.setTag(Tag.STR);
+                    }
+                }
+                super.constructMapping2ndStep(node, mapping);
+            }
+
+            @Override
             protected void constructSequenceStep2(SequenceNode node, java.util.Collection<Object> values) {
                 for (Node item : node.getValue()) {
                     if (item instanceof ScalarNode && !Tag.NULL.equals(item.getTag())) {

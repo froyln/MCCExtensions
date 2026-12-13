@@ -443,4 +443,13 @@ public class LauncherTest {
         assertEquals(2, Main.execute(new String[]{"run", "--home", home.toString()}));
         assertFalse(Files.exists(home.resolve("runtime")));
     }
+
+    @Test
+    public void preservesScalarPathSpelling() throws Exception {
+        Path file = tmp.newFile().toPath();
+        Files.write(file, "server:\n  directory: on\n  jar: 001\n".getBytes(StandardCharsets.UTF_8));
+        LauncherConfig config = LauncherConfig.load(file);
+        assertEquals("on", config.serverDirectory);
+        assertEquals("001", config.serverJar);
+    }
 }
