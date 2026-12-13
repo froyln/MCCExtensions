@@ -2,6 +2,8 @@
 
 Default path: `mccextensions/config.yml` (override with `--config <path>`).
 
+The launcher rejects unknown configuration keys. Adapter-specific options belong under `features.builtIn`.
+
 ## Full Example
 
 ```yaml

@@ -68,10 +68,12 @@ public final class LauncherConfig {
         }
         if (root == null) return cfg;
 
+        checkKeys(root, "", "schemaVersion", "server", "jvm", "adapter", "extensions", "features", "lifecycle");
         cfg.schemaVersion = intVal(root, "schemaVersion", 1);
 
         Map<String, Object> server = mapVal(root, "server");
         if (server != null) {
+            checkKeys(server, "server.", "directory", "jar", "args");
             cfg.serverDirectory = strVal(server, "directory", cfg.serverDirectory);
             cfg.serverJar = strVal(server, "jar", cfg.serverJar);
             List<String> args = listVal(server, "args");
@@ -80,6 +82,7 @@ public final class LauncherConfig {
 
         Map<String, Object> jvm = mapVal(root, "jvm");
         if (jvm != null) {
+            checkKeys(jvm, "jvm.", "javaExecutable", "minMemory", "maxMemory", "extraArgs");
             cfg.javaExecutable = strVal(jvm, "javaExecutable", cfg.javaExecutable);
             cfg.minMemory = strVal(jvm, "minMemory", cfg.minMemory);
             cfg.maxMemory = strVal(jvm, "maxMemory", cfg.maxMemory);
@@ -89,6 +92,8 @@ public final class LauncherConfig {
 
         Map<String, Object> adapter = mapVal(root, "adapter");
         if (adapter != null) {
+            checkKeys(adapter, "adapter.", "id",
+                    "strictVerification", "verifyBytecode", "syncExtensionRulesToClient");
             cfg.adapterId = strVal(adapter, "id", cfg.adapterId);
             cfg.strictVerification = boolVal(adapter, "strictVerification", cfg.strictVerification);
             cfg.verifyBytecode = boolVal(adapter, "verifyBytecode", cfg.verifyBytecode);
@@ -97,6 +102,8 @@ public final class LauncherConfig {
 
         Map<String, Object> ext = mapVal(root, "extensions");
         if (ext != null) {
+            checkKeys(ext, "extensions.", "directory",
+                    "configDirectory", "failurePolicy", "allowUnsafeServerInternals");
             cfg.extensionsDirectory = strVal(ext, "directory", cfg.extensionsDirectory);
             cfg.configDirectory = strVal(ext, "configDirectory", cfg.configDirectory);
             cfg.failurePolicy = strVal(ext, "failurePolicy", cfg.failurePolicy);
@@ -105,6 +112,7 @@ public final class LauncherConfig {
 
         Map<String, Object> features = mapVal(root, "features");
         if (features != null) {
+            checkKeys(features, "features.", "builtIn");
             Map<String, Object> builtIn = mapVal(features, "builtIn");
             if (builtIn != null) {
                 for (Map.Entry<String, Object> e : builtIn.entrySet()) {
@@ -117,6 +125,8 @@ public final class LauncherConfig {
 
         Map<String, Object> lifecycle = mapVal(root, "lifecycle");
         if (lifecycle != null) {
+            checkKeys(lifecycle, "lifecycle.", "managedMode",
+                    "gracefulShutdownTimeoutSeconds", "forceKillGraceSeconds", "stdinEofStopsServer", "passthroughLogs", "stagedRestoreEnabled");
             cfg.managedMode = strVal(lifecycle, "managedMode", cfg.managedMode);
             cfg.gracefulShutdownTimeoutSeconds = intVal(lifecycle, "gracefulShutdownTimeoutSeconds", cfg.gracefulShutdownTimeoutSeconds);
             cfg.forceKillGraceSeconds = intVal(lifecycle, "forceKillGraceSeconds", cfg.forceKillGraceSeconds);
@@ -128,6 +138,13 @@ public final class LauncherConfig {
         requireChoice("extensions.failurePolicy", cfg.failurePolicy, "fail-fast", "isolate-optional");
         requireChoice("lifecycle.managedMode", cfg.managedMode, "auto", "standalone", "external-supervisor");
         return cfg;
+    }
+
+    private static void checkKeys(Map<String, Object> section, String prefix, String... names) {
+        List<String> allowed = java.util.Arrays.asList(names);
+        for (Object key : section.keySet()) {
+            if (!allowed.contains(key)) throw new IllegalArgumentException("Unknown setting: " + prefix + key);
+        }
     }
 
     private static void requireChoice(String key, String value, String... choices) {

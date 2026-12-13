@@ -403,4 +403,14 @@ public class LauncherTest {
                 "--server-dir", home.toString()}));
         assertEquals(1, Files.readAllLines(home.resolve("probe.calls")).size());
     }
+
+    @Test
+    public void rejectUnknownCoreKeysButKeepAdapterFeaturesOpen() throws Exception {
+        Path file = tmp.newFile().toPath();
+        Files.write(file, "lifecycle:\n  stagedRestoreEnable: false".getBytes(StandardCharsets.UTF_8));
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> LauncherConfig.load(file));
+        assertTrue(failure.getMessage().contains("lifecycle.stagedRestoreEnable"));
+        Files.write(file, "features:\n  builtIn:\n    custom: enabled".getBytes(StandardCharsets.UTF_8));
+        assertEquals("enabled", LauncherConfig.load(file).builtInFeatures.get("custom"));
+    }
 }
