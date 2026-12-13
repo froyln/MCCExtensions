@@ -176,6 +176,12 @@ public final class ChildProcessSupervisor {
         }
     }
 
+    private static void signalAsync(String name, Runnable signal) {
+        Thread thread = new Thread(signal, name);
+        thread.setDaemon(true);
+        thread.start();
+    }
+
     private void stopChildGracefully(Process child, ControlSocketServer control, AtomicBoolean shuttingDown) {
         if (!shuttingDown.compareAndSet(false, true)) {
             return;
@@ -183,20 +189,21 @@ public final class ChildProcessSupervisor {
         if (!child.isAlive()) {
             return;
         }
-        try {
-            OutputStream os = child.getOutputStream();
-            os.write("stop\n".getBytes(StandardCharsets.UTF_8));
-            os.flush();
-        } catch (IOException ignored) {
-        }
-        control.sendShutdown();
+        signalAsync("MCCExtensions-ControlStop", control::sendShutdown);
+        signalAsync("MCCExtensions-ConsoleStop", () -> {
+            try {
+                OutputStream os = child.getOutputStream();
+                os.write("stop\n".getBytes(StandardCharsets.UTF_8));
+                os.flush();
+            } catch (IOException ignored) {}
+        });
 
         try {
             if (child.waitFor(config.gracefulShutdownTimeoutSeconds, TimeUnit.SECONDS)) {
                 return;
             }
             logError("Child server did not exit within " + config.gracefulShutdownTimeoutSeconds + "s; sending SIGTERM");
-            child.destroy();
+            signalAsync("MCCExtensions-Terminate", child::destroy);
             if (child.waitFor(config.forceKillGraceSeconds, TimeUnit.SECONDS)) {
                 return;
             }
