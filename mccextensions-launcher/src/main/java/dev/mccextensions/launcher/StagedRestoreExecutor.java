@@ -153,7 +153,11 @@ public final class StagedRestoreExecutor {
         if (!Files.exists(dir)) return;
         try (Stream<Path> walk = Files.walk(dir)) {
             walk.sorted(Comparator.reverseOrder()).forEach(p -> {
-                try { Files.deleteIfExists(p); } catch (IOException ignored) {}
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException failure) {
+                    System.err.println("[MCCExtensions] Restore cleanup retained " + p + ": " + failure);
+                }
             });
         }
     }
