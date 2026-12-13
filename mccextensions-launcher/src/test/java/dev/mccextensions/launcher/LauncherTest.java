@@ -466,4 +466,11 @@ public class LauncherTest {
         Files.createFile(Files.createDirectory(home.resolve("extensions")).resolve("broken.JAR"));
         assertEquals(1, Main.execute(new String[]{"list", "--home", home.toString()}));
     }
+
+    @Test
+    public void rejectsDirectoryAtManifestPath() throws Exception {
+        Path server = tmp.newFolder().toPath();
+        Files.createDirectory(server.resolve(StagedRestoreExecutor.MANIFEST_FILE));
+        assertThrows(java.io.IOException.class, () -> StagedRestoreExecutor.applyPendingRestore(server, server));
+    }
 }

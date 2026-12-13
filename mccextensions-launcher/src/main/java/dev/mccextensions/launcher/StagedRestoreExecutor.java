@@ -30,7 +30,7 @@ public final class StagedRestoreExecutor {
     private StagedRestoreExecutor() {}
 
     public static boolean hasPendingRestore(Path serverDir) {
-        return Files.isRegularFile(serverDir.resolve(MANIFEST_FILE));
+        return !Files.notExists(serverDir.resolve(MANIFEST_FILE), java.nio.file.LinkOption.NOFOLLOW_LINKS);
     }
 
     public static boolean applyPendingRestore(Path homeDir, Path serverDir) throws IOException {
@@ -58,8 +58,9 @@ public final class StagedRestoreExecutor {
 
     static boolean applyWhileLocked(Path homeDir, Path serverDir) throws IOException {
         Path manifestPath = serverDir.resolve(MANIFEST_FILE);
+        if (!hasPendingRestore(serverDir)) return false;
         if (!Files.isRegularFile(manifestPath)) {
-            return false;
+            throw new IOException("Invalid restore manifest: " + manifestPath);
         }
         Type t = new TypeToken<Map<String, Object>>() {}.getType();
         Map<String, Object> manifest = new Gson().fromJson(
