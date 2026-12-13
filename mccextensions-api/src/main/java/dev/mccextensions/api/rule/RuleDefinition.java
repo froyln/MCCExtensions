@@ -112,6 +112,11 @@ public final class RuleDefinition<T> {
         return null;
     }
 
+    public static boolean canPersistName(String name) {
+        return canPersistValue(name) && !name.startsWith("#") && !name.startsWith("\uFEFF")
+                && name.chars().noneMatch(Character::isWhitespace);
+    }
+
     public static boolean canPersistValue(String value) {
         return value != null && !value.isEmpty() && value.equals(value.trim())
                 && value.indexOf('\n') < 0 && value.indexOf('\r') < 0
@@ -154,7 +159,7 @@ public final class RuleDefinition<T> {
         private boolean syncToCarpetClient = true;
 
         private Builder(String name, Class<T> type, T defaultValue) {
-            if (name == null || name.trim().isEmpty() || name.startsWith("#") || name.chars().anyMatch(Character::isWhitespace)) {
+            if (!canPersistName(name)) {
                 throw new IllegalArgumentException("Invalid rule name: '" + name + "'");
             }
             if (type == null || defaultValue == null) {

@@ -111,7 +111,7 @@ public class ApiCoreTest {
 
     @Test
     public void rejectUnpersistableNames() throws Exception {
-        for (String name : new String[]{"#private", "a\tb", "a\nb"}) {
+        for (String name : new String[]{"#private", "a\tb", "a\nb", "\uFEFFcount", "\0count", "name\uD800"}) {
             assertThrows(IllegalArgumentException.class, () -> RuleDefinition.bool(name, true).desc("test").build());
         }
     }

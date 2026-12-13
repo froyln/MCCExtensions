@@ -107,6 +107,9 @@ public final class LosslessCarpetConfStore {
         if (existing.isLocked()) {
             return false;
         }
+        if (!RuleDefinition.canPersistName(actualRuleName)) {
+            throw new IOException("Rule name cannot round-trip through carpet.conf");
+        }
         if (!RuleDefinition.canPersistValue(value)) {
             throw new IOException("Value cannot round-trip through carpet.conf for " + actualRuleName);
         }

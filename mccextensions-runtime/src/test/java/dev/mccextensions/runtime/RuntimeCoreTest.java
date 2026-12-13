@@ -627,4 +627,15 @@ public class RuntimeCoreTest {
         assertEquals(target.getFileName(), java.nio.file.Files.readSymbolicLink(link));
         assertArrayEquals("# shared\n".getBytes("UTF-8"), java.nio.file.Files.readAllBytes(target));
     }
+
+    @Test
+    public void malformedRuleNamesLeaveConfigIntact() throws Exception {
+        Path file = tmp.newFile().toPath();
+        LosslessCarpetConfStore store = new LosslessCarpetConfStore();
+        store.setEntry(file, "other", "keep");
+        for (String key : Arrays.asList("\uFEFFcount", "\0count", "name\uD800")) {
+            assertThrows(java.io.IOException.class, () -> store.setEntry(file, key, "2"));
+        }
+        assertEquals(Collections.singletonMap("other", "keep"), store.read(file).allEntries());
+    }
 }
