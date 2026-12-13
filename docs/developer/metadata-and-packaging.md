@@ -35,7 +35,7 @@ Every extension JAR must include `mccextension.json` at the JAR root:
 
 - `id`: lowercase `[a-z][a-z0-9_-]{1,47}`, unique across loaded extensions.
 - `version`: strict SemVer (`MAJOR.MINOR.PATCH`).
-- Omitted schemaVersion and javaVersion default to 1 and 8 respectively. Explicit values must match those defaults. All `.class` entries in the JAR must have classfile major version `<= 52`.
+- Omitted schemaVersion and javaVersion default to 1 and 8 respectively. Explicit values must match those defaults. Except for the root module-info.class descriptor ignored by Java 8, all class entries in the JAR must have classfile major version `<= 52`.
 - Leave `adapters` empty for portable extensions. List provider IDs and version ranges only when a specific adapter is required.
 - `apiVersion` & `adapters`: SemVer range expressions (`^`, `~`, `>=`, `<=`, `>`, `<`, `=`, `||`, space-separated AND).
 - `exclusiveSlots`: claims exclusive ownership of an engine hook slot (e.g. `["lighting-engine"]`). Two extensions claiming the same slot fail resolution cleanly.

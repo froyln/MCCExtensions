@@ -24,7 +24,7 @@ Use `harness.advanceTimeMillis(5000)` to advance delayed tasks by five seconds w
 Verifies:
 - `mccextension.json` exists and passes schema + SemVer validation
 - The entrypoint must load as a public concrete Extension with a public no-argument constructor. Verification fails if a superclass or interface is unavailable, even for declared dependencies.
-- Every `.class` file targets Java 8 bytecode (major version `<= 52`)
+- Every class except the root module-info.class descriptor targets Java 8 bytecode (major version `<= 52`)
 - Zero forbidden packages (`net.minecraft.*`, `carpet.*`, `dev.mccextensions.*`) are bundled
 - Emits `<artifact>.jar.sha256`
 
