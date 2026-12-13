@@ -38,3 +38,7 @@ java -jar mccextensions.jar [global options] <command> [command args]
 | `3` | Incompatible server JAR or failed bytecode transformation audit (`TransformAudit`). |
 | `4` | Fatal extension load, dependency, or `onInitialize` failure under `failurePolicy: fail-fast`. |
 | `75` | Internal child exit code requesting a launcher-executed staged backup restore (handled automatically in standalone mode). |
+
+## Interrupted restores
+
+The launcher records an attempt ID in the pending manifest and places a matching receipt inside the staged world. The filesystem must support atomic replacement of the manifest. If cleanup stops after the world moves into place, leave both files intact and rerun the restore. The launcher recognizes the receipt and clears the request without replacing the world again. Check launcher output for any retained cleanup paths.

@@ -473,4 +473,19 @@ public class LauncherTest {
         Files.createDirectory(server.resolve(StagedRestoreExecutor.MANIFEST_FILE));
         assertThrows(java.io.IOException.class, () -> StagedRestoreExecutor.applyPendingRestore(server, server));
     }
+
+    @Test
+    public void acknowledgesCommittedRestoreWithoutReplayingArchive() throws Exception {
+        Path server = tmp.newFolder().toPath();
+        Path world = Files.createDirectory(server.resolve("world"));
+        String attempt = java.util.UUID.randomUUID().toString();
+        Path receipt = Files.createFile(world.resolve(".mccextensions-applied-" + attempt));
+        Path saved = Files.createFile(world.resolve("later-save"));
+        String json = "{\"backupArchive\":\"gone.zip\",\"restoreAttempt\":\"" + attempt + "\"}";
+        Files.write(server.resolve(StagedRestoreExecutor.MANIFEST_FILE), json.getBytes(StandardCharsets.UTF_8));
+        assertTrue(StagedRestoreExecutor.applyPendingRestore(server, server));
+        assertTrue(Files.exists(saved));
+        assertFalse(Files.exists(receipt));
+        assertFalse(StagedRestoreExecutor.hasPendingRestore(server));
+    }
 }

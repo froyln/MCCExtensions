@@ -81,10 +81,6 @@ public final class StagedRestoreExecutor {
         }
         boolean preBackup = (Boolean) backupFlag;
 
-        if (!Files.isRegularFile(archive)) {
-            throw new IOException("Staged backup archive does not exist: " + archive);
-        }
-
         Path worldDir = serverDir.resolve(worldName).normalize();
         if (worldDir.equals(serverDir.normalize()) || !worldDir.startsWith(serverDir.normalize())) {
             throw new SecurityException("Invalid worldFolderName escaping server directory: " + worldName);
@@ -94,11 +90,36 @@ public final class StagedRestoreExecutor {
                 && !Files.isDirectory(worldDir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Restore destination is not a world directory: " + worldDir);
         }
+        Object previousAttempt = manifest.get("restoreAttempt");
+        if (previousAttempt instanceof String) {
+            String marker = ".mccextensions-applied-" + java.util.UUID.fromString((String) previousAttempt);
+            if (Files.isRegularFile(worldDir.resolve(marker))) {
+                acknowledge(manifestPath, worldDir.resolve(marker));
+                return true;
+            }
+        }
+        if (!Files.isRegularFile(archive)) {
+            throw new IOException("Staged backup archive does not exist: " + archive);
+        }
+
         Files.createDirectories(worldDir.getParent());
         Path staged = Files.createTempDirectory(worldDir.getParent(), ".restore-");
         try {
             extractZipSafe(archive, staged);
             LevelData.validate(staged.resolve("level.dat"));
+            // The receipt moves with the world even if manifest removal is interrupted.
+            String attempt = java.util.UUID.randomUUID().toString();
+            String marker = ".mccextensions-applied-" + attempt;
+            Files.createFile(staged.resolve(marker));
+            manifest.put("restoreAttempt", attempt);
+            Path updated = Files.createTempFile(serverDir, ".restore-request-", ".tmp");
+            try {
+                Files.write(updated, new Gson().toJson(manifest).getBytes(StandardCharsets.UTF_8));
+                Files.move(updated, manifestPath, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(updated);
+            }
             Path previous = null;
             if (Files.exists(worldDir)) {
                 Path parent = preBackup ? homeDir.resolve("rollback") : worldDir.getParent();
@@ -117,11 +138,16 @@ public final class StagedRestoreExecutor {
                 throw failure;
             }
             if (!preBackup && previous != null) deleteRecursive(previous);
+            acknowledge(manifestPath, worldDir.resolve(marker));
         } finally {
             deleteRecursive(staged);
         }
-        Files.deleteIfExists(manifestPath);
         return true;
+    }
+
+    private static void acknowledge(Path manifest, Path marker) throws IOException {
+        Files.deleteIfExists(manifest);
+        Files.deleteIfExists(marker);
     }
 
     private static void extractZipSafe(Path zipFile, Path targetDir) throws IOException {
