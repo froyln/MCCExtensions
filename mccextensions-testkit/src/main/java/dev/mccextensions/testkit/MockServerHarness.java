@@ -166,20 +166,28 @@ public final class MockServerHarness {
                 setRule(e.getKey(), e.getValue(), true, DefaultAction.NONE);
             }
         }
-        extension.onRulesApplied(snapshot());
-        extension.onServerLoaded(new ServerContext() {
+        notifyObserver("onRulesApplied", () -> extension.onRulesApplied(snapshot()));
+        notifyObserver("onServerLoaded", () -> extension.onServerLoaded(new ServerContext() {
             @Override public String serverModName() { return modName; }
             @Override public String minecraftVersion() { return "1.12.2"; }
             @Override public String adapterId() { return providerId; }
             @Override public int onlinePlayerCount() { return onlinePlayers.size(); }
-        });
+        }));
         dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SERVER_LOADED), lifecycleListeners.get(extension));
-        extension.onWorldsLoaded(new WorldContext() {
+        notifyObserver("onWorldsLoaded", () -> extension.onWorldsLoaded(new WorldContext() {
             @Override public String levelName() { return "world"; }
             @Override public Path worldDirectory() { return worldDir; }
             @Override public int dimensionCount() { return 3; }
-        });
+        }));
         dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.WORLDS_LOADED), lifecycleListeners.get(extension));
+    }
+
+    private static void notifyObserver(String stage, Runnable callback) {
+        try {
+            callback.run();
+        } catch (Throwable failure) {
+            Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING, stage + " failed", failure);
+        }
     }
 
     private void unregister(Extension extension) {

@@ -345,4 +345,32 @@ public class MockServerHarnessTest {
         assertEquals("3", server.getRule("beta"));
         assertEquals("4", server.savedCarpetConf().get("other"));
     }
+
+    @Test
+    public void observerFailuresDoNotRollbackSuccessfulInitialization() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        StringBuilder calls = new StringBuilder();
+        Extension ext = new Extension() {
+            public void onInitialize(ExtensionContext ctx) {
+                ctx.rules().register(RuleDefinition.bool("active", true).desc("Active").build());
+            }
+            public void onRulesApplied(dev.mccextensions.api.RuleSnapshot snapshot) {
+                calls.append('r');
+                throw new IllegalStateException("rules");
+            }
+            public void onServerLoaded(dev.mccextensions.api.ServerContext ctx) {
+                calls.append('s');
+                throw new IllegalStateException("server");
+            }
+            public void onWorldsLoaded(dev.mccextensions.api.WorldContext ctx) {
+                calls.append('w');
+                throw new IllegalStateException("worlds");
+            }
+        };
+        assertTrue(server.loadExtension(ext, metadata("demo")));
+        assertEquals("rsw", calls.toString());
+        assertTrue(server.hasRule("active"));
+        server.shutdownExtension(ext);
+        assertFalse(server.hasRule("active"));
+    }
 }
