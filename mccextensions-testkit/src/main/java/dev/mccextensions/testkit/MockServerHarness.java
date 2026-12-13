@@ -508,7 +508,7 @@ public final class MockServerHarness {
         Scheduler scheduler = new Scheduler() {
             @Override public TaskHandle runAsync(Runnable task) {
                 ensureActive.run();
-                task.run();
+                notifyObserver("Scheduled task", task);
                 return new DummyTaskHandle();
             }
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {

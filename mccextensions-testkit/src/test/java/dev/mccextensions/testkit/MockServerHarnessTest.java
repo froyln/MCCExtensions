@@ -421,4 +421,12 @@ public class MockServerHarnessTest {
         server.setServerIdentity("Carpet", "other", "2.1.0");
         assertTrue(server.loadExtension(ctx -> {}, meta));
     }
+
+    @Test
+    public void asyncFailureDoesNotRollbackInitialization() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        assertTrue(server.loadExtension(ctx -> ctx.scheduler().runAsync(() -> {
+            throw new IllegalStateException("task");
+        }), metadata("demo")));
+    }
 }
