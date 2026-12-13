@@ -38,7 +38,13 @@ public final class RuleDefinition<T> {
         this.categories = Collections.unmodifiableList(new ArrayList<>(b.categories));
         this.customTags = Collections.unmodifiableList(new ArrayList<>(b.customTags));
         this.options = Collections.unmodifiableList(new ArrayList<>(b.options));
-        this.validator = b.validator;
+        RuleValidator<T> custom = b.validator;
+        this.validator = commandPermission ? (ctx, value) -> {
+            if (!COMMAND_PERMISSION_OPTIONS.contains(value)) {
+                return ValidationResult.reject("Expected one of: " + COMMAND_PERMISSION_OPTIONS);
+            }
+            return custom == null ? ValidationResult.accept() : custom.validate(ctx, value);
+        } : custom;
         this.bugFixDefault = b.bugFixDefault;
         this.creativeDefault = b.creativeDefault;
         this.survivalDefault = b.survivalDefault;
@@ -77,10 +83,7 @@ public final class RuleDefinition<T> {
         builder.commandPermission = true;
         return builder
                 .categories(RuleCategoryTag.COMMANDS)
-                .options(COMMAND_PERMISSION_OPTIONS.toArray(new String[0]))
-                .validator((ctx, val) -> COMMAND_PERMISSION_OPTIONS.contains(val)
-                        ? ValidationResult.accept()
-                        : ValidationResult.reject("Expected one of: " + COMMAND_PERMISSION_OPTIONS));
+                .options(COMMAND_PERMISSION_OPTIONS.toArray(new String[0]));
     }
 
     @SuppressWarnings("unchecked")

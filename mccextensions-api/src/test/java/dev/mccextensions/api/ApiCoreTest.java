@@ -186,4 +186,15 @@ public class ApiCoreTest {
         assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(json));
         assertEquals("demo.RootExt", ExtensionMetadata.parse(json.replace("RootExt", "demo.RootExt")).entrypoint());
     }
+
+    @Test
+    public void permissionValidatorsMayOnlyNarrowAllowedLevels() {
+        RuleDefinition<String> rule = RuleDefinition.commandPermission("commandDemo", "ops").desc("Test")
+                .validator((ctx, value) -> "0".equals(value)
+                        ? dev.mccextensions.api.rule.ValidationResult.reject("Disabled")
+                        : dev.mccextensions.api.rule.ValidationResult.accept()).build();
+        assertFalse(rule.validator().validate(null, "invalid").isValid());
+        assertFalse(rule.validator().validate(null, "0").isValid());
+        assertTrue(rule.validator().validate(null, "ops").isValid());
+    }
 }
