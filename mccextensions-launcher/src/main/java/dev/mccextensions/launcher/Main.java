@@ -184,6 +184,7 @@ public final class Main {
             System.err.println("Missing server directory or JAR: " + serverDir + ", " + serverJar);
             return 2;
         }
+        if (!ChildProcessSupervisor.validAgentPath(homeDir)) return 2;
         RuntimeExtractor.ensureExtracted(homeDir);
         System.out.println("MCCExtensions Doctor (" + VERSION + ", API " + ApiVersion.CURRENT + ")");
         System.out.println("Home:       " + homeDir);

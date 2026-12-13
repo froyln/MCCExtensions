@@ -435,4 +435,11 @@ public class LauncherTest {
         assertEquals(java.util.Arrays.asList("on", "off", "001", "1.00", "null"), cfg.serverArgs);
         assertEquals(java.util.Arrays.asList("yes", "012"), cfg.extraJvmArgs);
     }
+
+    @Test
+    public void rejectsUnrepresentableJavaAgentPaths() throws Exception {
+        Path home = tmp.newFolder("eq=home").toPath();
+        assertEquals(2, Main.execute(new String[]{"run", "--home", home.toString()}));
+        assertFalse(Files.exists(home.resolve("runtime")));
+    }
 }

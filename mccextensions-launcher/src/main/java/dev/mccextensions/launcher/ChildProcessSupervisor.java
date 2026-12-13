@@ -43,7 +43,14 @@ public final class ChildProcessSupervisor {
         this.allowUnsupportedJava = allowUnsupportedJava;
     }
 
+    static boolean validAgentPath(Path home) {
+        if (!home.toAbsolutePath().toString().contains("=")) return true;
+        System.err.println("Java agent paths cannot contain '='. Choose another --home directory.");
+        return false;
+    }
+
     public int run() throws Exception {
+        if (!validAgentPath(homeDir)) return 2;
         try (FileChannel home = StagedRestoreExecutor.lock(homeDir.resolve("cache/server.lock"))) {
             RuntimeExtractor.extractWhileLocked(homeDir);
             return runWhileLocked();
