@@ -316,4 +316,20 @@ public class MockServerHarnessTest {
         assertEquals("abc", calls.toString());
         assertThrows(IllegalArgumentException.class, () -> server.advanceTimeMillis(-1));
     }
+
+    @Test
+    public void listenersSeeCommittedDefaultsAndCannotOverwriteThemWithLiveChanges() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        StringBuilder seen = new StringBuilder();
+        server.loadExtension(ctx -> ctx.rules().register(RuleDefinition.integer("count", 1).desc("Count").build())
+                .onChange((change, old, value) -> {
+                    seen.append(server.savedCarpetConf().get("count")).append(' ');
+                    if (value == 2) server.setRule("count", "3");
+                }), metadata("demo"));
+        assertTrue(server.setRuleDefault("count", "2"));
+        assertEquals("2", server.savedCarpetConf().get("count"));
+        assertEquals("3", server.getRule("count"));
+        assertTrue(server.removeRuleDefault("count"));
+        assertEquals("2 2 null ", seen.toString());
+    }
 }

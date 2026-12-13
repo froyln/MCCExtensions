@@ -163,7 +163,7 @@ public final class MockServerHarness {
         // Apply saved carpet.conf values
         for (Map.Entry<String, String> e : savedCarpetConf.entrySet()) {
             if (!existingRules.contains(e.getKey().toLowerCase(Locale.ENGLISH))) {
-                setRule(e.getKey(), e.getValue(), true, false);
+                setRule(e.getKey(), e.getValue(), true, DefaultAction.NONE);
             }
         }
         extension.onRulesApplied(snapshot());
@@ -201,31 +201,27 @@ public final class MockServerHarness {
     }
 
     public boolean setRule(String ruleName, String value) {
-        return setRule(ruleName, value, false, false);
+        return setRule(ruleName, value, false, DefaultAction.NONE);
     }
 
     public boolean setRuleDefault(String ruleName, String value) {
-        if (!setRule(ruleName, value, false, true)) {
-            return false;
-        }
-        savedCarpetConf.put(actualRuleName(ruleName), getRule(ruleName));
-        return true;
+        return setRule(ruleName, value, false, DefaultAction.SAVE);
     }
 
     public boolean removeRuleDefault(String ruleName) {
         RuleEntry<?> entry = rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (entry == null) return false;
-        if (!setRule(ruleName, RuleDefinition.formatValue(entry.def.defaultValue()), false, false)) return false;
-        savedCarpetConf.remove(entry.def.name());
-        return true;
+        return setRule(ruleName, RuleDefinition.formatValue(entry.def.defaultValue()), false, DefaultAction.REMOVE);
     }
 
+    private enum DefaultAction { NONE, SAVE, REMOVE }
+
     @SuppressWarnings("unchecked")
-    private boolean setRule(String ruleName, String value, boolean fromConfig, boolean persist) {
+    private boolean setRule(String ruleName, String value, boolean fromConfig, DefaultAction action) {
         RuleEntry<Object> entry = (RuleEntry<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (entry == null) return false;
         Object parsed = RuleDefinition.parseValue(entry.def.type(), value);
-        if (parsed == null || (persist && !RuleDefinition.canPersistValue(RuleDefinition.formatValue(parsed)))) return false;
+        if (parsed == null || (action == DefaultAction.SAVE && !RuleDefinition.canPersistValue(RuleDefinition.formatValue(parsed)))) return false;
         RuleChangeContext changeCtx = new RuleChangeContext() {
             @Override public String ruleName() { return entry.def.name(); }
             @Override public String rawValue() { return value; }
@@ -241,6 +237,8 @@ public final class MockServerHarness {
                 return false;
             }
         }
+        if (action == DefaultAction.SAVE) savedCarpetConf.put(entry.def.name(), RuleDefinition.formatValue(parsed));
+        if (action == DefaultAction.REMOVE) savedCarpetConf.remove(entry.def.name());
         Object old = entry.value;
         entry.value = parsed;
         for (RuleChangeListener<Object> l : entry.listeners) {
