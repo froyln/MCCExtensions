@@ -271,4 +271,10 @@ public class ApiCoreTest {
         String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
         assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"exclusiveSlots\":[null]}"));
     }
+
+    @Test
+    public void rejectsSelfConflict() throws Exception {
+        String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
+        assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"conflicts\":[\"demo\"]}"));
+    }
 }

@@ -225,7 +225,7 @@ public final class ExtensionMetadata {
         validateDependencies(dependencies.optional());
         if (conflicts == null) conflicts = new ArrayList<>();
         for (String conflict : conflicts) {
-            if (conflict == null || !ID_PATTERN.matcher(conflict).matches()) {
+            if (conflict == null || id.equals(conflict) || !ID_PATTERN.matcher(conflict).matches()) {
                 throw new IllegalArgumentException("Invalid conflict id: " + conflict);
             }
         }
