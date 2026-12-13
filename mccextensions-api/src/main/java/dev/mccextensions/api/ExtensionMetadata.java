@@ -215,8 +215,8 @@ public final class ExtensionMetadata {
         if (dependencies == null) dependencies = new DependenciesSection();
         if (adapters == null) adapters = new LinkedHashMap<>();
         adapters.values().forEach(SemVer::validateRange);
-        dependencies.required().values().forEach(SemVer::validateRange);
-        dependencies.optional().values().forEach(SemVer::validateRange);
+        validateDependencies(dependencies.required());
+        validateDependencies(dependencies.optional());
         if (conflicts == null) conflicts = new ArrayList<>();
         if (exclusiveSlots == null) exclusiveSlots = new ArrayList<>();
         if (authors == null) authors = new ArrayList<>();
@@ -226,6 +226,15 @@ public final class ExtensionMetadata {
                 throw new IllegalArgumentException("Invalid package export for " + id + ": " + pkg);
             }
         }
+    }
+
+    private static void validateDependencies(Map<String, String> dependencies) {
+        dependencies.forEach((dependency, range) -> {
+            if (dependency == null || !ID_PATTERN.matcher(dependency).matches()) {
+                throw new IllegalArgumentException("Invalid dependency id: " + dependency);
+            }
+            SemVer.validateRange(range);
+        });
     }
 
     public int schemaVersion() { return schemaVersion; }

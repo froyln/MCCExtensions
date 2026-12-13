@@ -121,6 +121,8 @@ public class ApiCoreTest {
         String prefix = "{\"id\":\"demo\",\"name\":\"Demo\",\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",";
         for (String fields : new String[]{"\"apiVersion\":\"oops\"",
                 "\"apiVersion\":\"*\",\"adapters\":{\"demo\":\"oops\"}",
+                "\"apiVersion\":\"*\",\"dependencies\":{\"required\":{\"invalid id\":\"*\"}}",
+                "\"apiVersion\":\"*\",\"dependencies\":{\"optional\":{\"UPPER\":\"*\"}}",
                 "\"apiVersion\":\"*\",\"dependencies\":{\"optional\":{\"other\":\"bad\"}}",
                 "\"apiVersion\":\"*\",\"dependencies\":{\"required\":{\"other\":null}}"}) {
             assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(prefix + fields + "}"));
