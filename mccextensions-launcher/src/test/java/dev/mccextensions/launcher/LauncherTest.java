@@ -377,4 +377,14 @@ public class LauncherTest {
         }
         assertTrue(Files.isDirectory(config));
     }
+
+    @Test
+    public void doctorReturnsConfigurationErrorForMissingJava() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        Files.createFile(home.resolve("server.jar"));
+        Files.write(home.resolve("config.yml"), "jvm:\n  javaExecutable: ./absent-java-fixture\n"
+                .getBytes(StandardCharsets.UTF_8));
+        assertEquals(2, Main.execute(new String[]{"doctor", "--home", home.toString(),
+                "--server-dir", home.toString()}));
+    }
 }

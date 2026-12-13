@@ -190,13 +190,13 @@ public final class Main {
         System.out.println("Server dir: " + serverDir);
         System.out.println("Server JAR: " + serverJar);
 
-        boolean ok = true;
+        boolean javaAvailable = true;
         try {
             String java8 = Java8Locator.resolveJava8(cfg.javaExecutable, allowUnsupportedJava);
             System.out.println("Java 8:     OK (" + java8 + " -> " + Java8Locator.detectVersion(java8) + ")");
         } catch (Exception e) {
             System.out.println("Java 8:     FAIL (" + e.getMessage() + ")");
-            ok = false;
+            javaAvailable = false;
         }
 
         ChildProcessSupervisor sup = new ChildProcessSupervisor(homeDir, cfg, false, allowUnsupportedJava);
@@ -206,9 +206,9 @@ public final class Main {
                     + " -> " + match.match.status() + " [" + match.match.serverBuildLabel() + "])");
         } else {
             System.out.println("Adapter:    FAIL (incompatible server JAR)");
-            ok = false;
         }
-        return ok ? 0 : 3;
+        if (!javaAvailable) return 2;
+        return match == null ? 3 : 0;
     }
 
     private static Path defaultHomeDir() {
