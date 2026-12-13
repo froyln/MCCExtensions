@@ -192,8 +192,8 @@ public final class Main {
 
         boolean javaAvailable = true;
         try {
-            String java8 = Java8Locator.resolveJava8(cfg.javaExecutable, allowUnsupportedJava);
-            System.out.println("Java 8:     OK (" + java8 + " -> " + Java8Locator.detectVersion(java8) + ")");
+            Java8Locator.Installation java8 = Java8Locator.locate(cfg.javaExecutable, allowUnsupportedJava);
+            System.out.println("Java 8:     OK (" + java8.executable + " -> " + java8.version + ")");
         } catch (Exception e) {
             System.out.println("Java 8:     FAIL (" + e.getMessage() + ")");
             javaAvailable = false;

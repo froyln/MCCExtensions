@@ -19,6 +19,20 @@ public final class Java8Locator {
     private Java8Locator() {}
 
     public static String resolveJava8(String configured, boolean allowUnsupported) {
+        return locate(configured, allowUnsupported).executable;
+    }
+
+    static final class Installation {
+        final String executable;
+        final String version;
+
+        Installation(String executable, String version) {
+            this.executable = executable;
+            this.version = version;
+        }
+    }
+
+    static Installation locate(String configured, boolean allowUnsupported) {
         List<String> candidates = new ArrayList<>();
         if (configured != null && !configured.trim().isEmpty() && !"auto".equalsIgnoreCase(configured.trim())) {
             candidates.add(configured.trim());
@@ -44,7 +58,7 @@ public final class Java8Locator {
             String version = detectVersion(candidate);
             if (version == null) continue;
             if (version.startsWith("1.8.") || allowUnsupported) {
-                return candidate;
+                return new Installation(candidate, version);
             }
             diagnostics.append("  - ").append(candidate).append(" -> Java ").append(version).append('\n');
         }

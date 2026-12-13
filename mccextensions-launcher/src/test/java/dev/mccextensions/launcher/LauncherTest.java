@@ -387,4 +387,20 @@ public class LauncherTest {
         assertEquals(2, Main.execute(new String[]{"doctor", "--home", home.toString(),
                 "--server-dir", home.toString()}));
     }
+
+    @Test
+    public void doctorUsesOneVersionProbe() throws Exception {
+        org.junit.Assume.assumeTrue(Files.isExecutable(java.nio.file.Paths.get("/bin/sh")));
+        Path home = tmp.newFolder().toPath();
+        Path executable = home.resolve("probe");
+        Files.write(executable, ("#!/bin/sh\necho run >> \"$0.calls\"\necho 'java version \"1.8.0_111\"'\n")
+                .getBytes(StandardCharsets.UTF_8));
+        org.junit.Assume.assumeTrue(executable.toFile().setExecutable(true));
+        Files.createFile(home.resolve("server.jar"));
+        Files.write(home.resolve("config.yml"), ("jvm:\n  javaExecutable: \"" + executable + "\"\n")
+                .getBytes(StandardCharsets.UTF_8));
+        assertEquals(3, Main.execute(new String[]{"doctor", "--home", home.toString(),
+                "--server-dir", home.toString()}));
+        assertEquals(1, Files.readAllLines(home.resolve("probe.calls")).size());
+    }
 }
