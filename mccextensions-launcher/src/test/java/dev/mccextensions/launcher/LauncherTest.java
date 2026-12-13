@@ -48,7 +48,7 @@ public class LauncherTest {
             zos.closeEntry();
         }
 
-        String manifest = "{\"backupArchive\":\"" + archive.toAbsolutePath() + "\",\"worldFolderName\":\"world\",\"createPreRestoreBackup\":true}";
+        String manifest = "{\"backupArchive\":\"" + serverDir.relativize(archive) + "\",\"worldFolderName\":\"world\",\"createPreRestoreBackup\":true}";
         Files.write(serverDir.resolve(StagedRestoreExecutor.MANIFEST_FILE), manifest.getBytes(StandardCharsets.UTF_8));
 
         try (java.nio.channels.FileChannel held = StagedRestoreExecutor.lock(serverDir.resolve(".mccextensions.lock"))) {

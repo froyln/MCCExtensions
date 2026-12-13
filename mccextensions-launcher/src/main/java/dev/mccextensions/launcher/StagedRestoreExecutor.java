@@ -12,7 +12,6 @@ import java.nio.file.StandardOpenOption;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.zip.ZipFile;
 import java.time.Instant;
 import java.util.Comparator;
@@ -70,7 +69,7 @@ public final class StagedRestoreExecutor {
             throw new IOException("Missing or invalid backupArchive in " + manifestPath);
         }
 
-        Path archive = Paths.get(String.valueOf(manifest.get("backupArchive")));
+        Path archive = serverDir.resolve((String) manifest.get("backupArchive")).normalize();
         Object folder = manifest.getOrDefault("worldFolderName", "world");
         if (!(folder instanceof String) || ((String) folder).trim().isEmpty()) {
             throw new IOException("worldFolderName must be a nonblank string");

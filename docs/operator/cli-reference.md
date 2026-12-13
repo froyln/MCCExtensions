@@ -25,7 +25,7 @@ java -jar mccextensions.jar [global options] <command> [command args]
 | `run` | Pre-flight validate server JAR, launch the child JVM with `-javaagent`, pump I/O, supervise shutdown. |
 | `doctor` / `check` | Check the Java executable and adapter match without launching the server. Java agent paths cannot contain an equals sign, so choose a home path without one. |
 | `list` | List all extension JARs. Returns exit code 1 if any fail verification and 2 for an invalid extensions directory. |
-| `backup-apply` | Apply a pending staged backup restore while the server is stopped. |
+| `backup-apply` | Apply a pending staged backup restore while the server is stopped. Relative archive paths resolve from the server directory. |
 | `verify-jar <jar>` | Validate an extension JAR (Java 8 bytecode `<= 52`, `mccextension.json` schema). |
 
 ## Exit Codes
