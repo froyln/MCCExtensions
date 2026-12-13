@@ -1,6 +1,11 @@
 package dev.mccextensions.launcher;
 
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.SequenceNode;
+import org.yaml.snakeyaml.nodes.Tag;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,7 +66,19 @@ public final class LauncherConfig {
         }
         org.yaml.snakeyaml.LoaderOptions options = new org.yaml.snakeyaml.LoaderOptions();
         options.setAllowDuplicateKeys(false);
-        Yaml yaml = new Yaml(options);
+        SafeConstructor constructor = new SafeConstructor(options) {
+            @Override
+            protected void constructSequenceStep2(SequenceNode node, java.util.Collection<Object> values) {
+                for (Node item : node.getValue()) {
+                    if (item instanceof ScalarNode && !Tag.NULL.equals(item.getTag())) {
+                        values.add(constructScalar((ScalarNode) item));
+                    } else {
+                        values.add(constructObject(item));
+                    }
+                }
+            }
+        };
+        Yaml yaml = new Yaml(constructor);
         Map<String, Object> root;
         try (InputStream is = Files.newInputStream(configFile)) {
             root = yaml.load(is);

@@ -425,4 +425,14 @@ public class LauncherTest {
         Files.write(file, "server: {}".getBytes(StandardCharsets.UTF_8));
         assertEquals("server.jar", LauncherConfig.load(file).serverJar);
     }
+
+    @Test
+    public void preserveArgumentSpellingAcrossYamlTypeInference() throws Exception {
+        Path file = tmp.newFile().toPath();
+        String yaml = "server:\n  args: [on, off, 001, 1.00, 'null']\njvm:\n  extraArgs: [yes, 012]";
+        Files.write(file, yaml.getBytes(StandardCharsets.UTF_8));
+        LauncherConfig cfg = LauncherConfig.load(file);
+        assertEquals(java.util.Arrays.asList("on", "off", "001", "1.00", "null"), cfg.serverArgs);
+        assertEquals(java.util.Arrays.asList("yes", "012"), cfg.extraJvmArgs);
+    }
 }
