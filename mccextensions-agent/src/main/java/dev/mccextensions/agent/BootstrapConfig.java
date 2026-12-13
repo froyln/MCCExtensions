@@ -18,6 +18,7 @@ public final class BootstrapConfig {
     private final Path runtimeJar;
     private final Path adapterJar;
     private final String adapterId;
+    final String providerClass;
     private final Path extensionsDir;
     private final Path configDir;
     private final String failurePolicy;
@@ -38,6 +39,7 @@ public final class BootstrapConfig {
         this.runtimeJar = Paths.get(req(p, "runtimeJar"));
         this.adapterJar = Paths.get(req(p, "adapterJar"));
         this.adapterId = req(p, "adapterId");
+        this.providerClass = req(p, "providerClass");
         this.extensionsDir = Paths.get(req(p, "extensionsDir"));
         this.configDir = Paths.get(req(p, "configDir"));
         this.failurePolicy = p.getProperty("failurePolicy", "fail-fast");

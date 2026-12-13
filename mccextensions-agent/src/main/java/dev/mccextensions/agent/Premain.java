@@ -9,7 +9,6 @@ import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
-import java.util.ServiceLoader;
 import java.util.jar.JarFile;
 
 /**
@@ -41,16 +40,11 @@ public final class Premain {
     }
 
     // Separated into a helper method so API/runtime/adapter types resolve only AFTER appendToSystemClassLoaderSearch
-    private static void initializeRuntime(BootstrapConfig cfg, Instrumentation inst) {
-        ServerAdapter selected = null;
-        for (ServerAdapter candidate : ServiceLoader.load(ServerAdapter.class, Premain.class.getClassLoader())) {
-            if (cfg.adapterId().equals(candidate.id())) {
-                selected = candidate;
-                break;
-            }
-        }
-        if (selected == null) {
-            throw new IllegalStateException("Adapter '" + cfg.adapterId() + "' not found via ServiceLoader in " + cfg.adapterJar());
+    private static void initializeRuntime(BootstrapConfig cfg, Instrumentation inst) throws ReflectiveOperationException {
+        ServerAdapter selected = Class.forName(cfg.providerClass, false, Premain.class.getClassLoader())
+                .asSubclass(ServerAdapter.class).getConstructor().newInstance();
+        if (!cfg.adapterId().equals(selected.id())) {
+            throw new IllegalStateException("Unexpected adapter ID for " + cfg.providerClass);
         }
 
         selected.checkApiCompatibility();

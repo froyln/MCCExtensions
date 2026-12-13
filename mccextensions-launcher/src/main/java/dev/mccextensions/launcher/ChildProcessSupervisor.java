@@ -123,7 +123,7 @@ public final class ChildProcessSupervisor {
         try (ControlSocketServer control = new ControlSocketServer()) {
             control.startAccepting();
             writeBootstrapFile(bootstrapFile, serverDir, serverJar, apiJar, runtimeJar, selected.adapterJar,
-                    selected.adapterId, extensionsDir, configDir, control.port(), control.token());
+                    selected.adapterId, selected.providerClass, extensionsDir, configDir, control.port(), control.token());
 
             List<String> cmd = new ArrayList<>();
             cmd.add(java8Bin);
@@ -263,7 +263,7 @@ public final class ChildProcessSupervisor {
     }
 
     private void writeBootstrapFile(Path file, Path serverDir, Path serverJar, Path apiJar,
-                                    Path runtimeJar, Path adapterJar, String adapterId,
+                                    Path runtimeJar, Path adapterJar, String adapterId, String providerClass,
                                     Path extensionsDir, Path configDir, int controlPort, String controlToken) throws IOException {
         Properties props = new Properties();
         props.setProperty("homeDir", homeDir.toString());
@@ -273,6 +273,7 @@ public final class ChildProcessSupervisor {
         props.setProperty("runtimeJar", runtimeJar.toString());
         props.setProperty("adapterJar", adapterJar.toString());
         props.setProperty("adapterId", adapterId);
+        props.setProperty("providerClass", providerClass);
         props.setProperty("extensionsDir", extensionsDir.toString());
         props.setProperty("configDir", configDir.toString());
         props.setProperty("failurePolicy", config.failurePolicy);
@@ -319,12 +320,14 @@ public final class ChildProcessSupervisor {
     }
 
     public static final class AdapterMatch {
+        public final String providerClass;
         public final String adapterId;
         public final String adapterVersion;
         public final Path adapterJar;
         public final MatchResult match;
 
         public AdapterMatch(ServerAdapter adapter, Path adapterJar, MatchResult match) {
+            this.providerClass = adapter.getClass().getName();
             this.adapterId = adapter.id();
             this.adapterVersion = adapter.version();
             SemVer.parse(adapterVersion);
