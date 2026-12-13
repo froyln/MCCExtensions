@@ -230,6 +230,7 @@ public final class ExtensionMetadata {
             }
         }
         if (exclusiveSlots == null) exclusiveSlots = new ArrayList<>();
+        validateNames("exclusive slot", exclusiveSlots);
         if (authors == null) authors = new ArrayList<>();
         if (exports == null) exports = new ArrayList<>();
         for (String pkg : exports) {

@@ -259,4 +259,16 @@ public class ApiCoreTest {
         String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
         assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"capabilities\":{\"required\":[null]}}"));
     }
+
+    @Test
+    public void rejectsRepeatedSlots() throws Exception {
+        String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
+        assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"exclusiveSlots\":[\"demo\",\"demo\"]}"));
+    }
+
+    @Test
+    public void rejectsNullSlots() throws Exception {
+        String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
+        assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"exclusiveSlots\":[null]}"));
+    }
 }
