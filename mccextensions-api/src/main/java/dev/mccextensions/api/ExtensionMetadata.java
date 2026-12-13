@@ -216,6 +216,8 @@ public final class ExtensionMetadata {
             throw new IllegalArgumentException("Extension '" + id + "' must target javaVersion 8, got " + javaVersion);
         }
         if (capabilities == null) capabilities = new CapabilitiesSection();
+        validateNames("required capability", capabilities.required());
+        validateNames("optional capability", capabilities.optional());
         if (dependencies == null) dependencies = new DependenciesSection();
         if (adapters == null) adapters = new LinkedHashMap<>();
         adapters.values().forEach(SemVer::validateRange);
@@ -233,6 +235,15 @@ public final class ExtensionMetadata {
         for (String pkg : exports) {
             if (pkg == null || !PACKAGE_NAME.matcher(pkg).matches()) {
                 throw new IllegalArgumentException("Invalid package export for " + id + ": " + pkg);
+            }
+        }
+    }
+
+    private static void validateNames(String kind, List<String> names) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String name : names) {
+            if (name == null || name.trim().isEmpty() || !name.equals(name.trim()) || !seen.add(name)) {
+                throw new IllegalArgumentException("Invalid or duplicate " + kind + ": " + name);
             }
         }
     }

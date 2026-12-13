@@ -253,4 +253,10 @@ public class ApiCoreTest {
         assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(
                 "{'id':'demo','version':'1.0.0','name':'Demo','entrypoint':'a.B','apiVersion':'*'}"));
     }
+
+    @Test
+    public void rejectsNullCapability() throws Exception {
+        String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
+        assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"capabilities\":{\"required\":[null]}}"));
+    }
 }
