@@ -166,7 +166,6 @@ public final class ExtensionMetadata {
     public static ExtensionMetadata parse(Reader reader) {
         try {
             JsonReader input = new JsonReader(reader);
-            input.setLenient(true);
             input.beginObject();
             JsonObject fields = new JsonObject();
             while (input.hasNext()) {

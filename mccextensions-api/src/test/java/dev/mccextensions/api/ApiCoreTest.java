@@ -247,4 +247,10 @@ public class ApiCoreTest {
         String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\",\"apiVersion\":\"*\",";
         assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + "\"id\":\"second\"}"));
     }
+
+    @Test
+    public void rejectsSingleQuotedMetadata() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(
+                "{'id':'demo','version':'1.0.0','name':'Demo','entrypoint':'a.B','apiVersion':'*'}"));
+    }
 }
