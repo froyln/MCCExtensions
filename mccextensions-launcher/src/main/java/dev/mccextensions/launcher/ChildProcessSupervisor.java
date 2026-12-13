@@ -235,20 +235,19 @@ public final class ChildProcessSupervisor {
             try (URLClassLoader cl = new URLClassLoader(new URL[]{jar.toUri().toURL()}, getClass().getClassLoader())) {
                 for (ServerAdapter adapter : ServiceLoader.load(ServerAdapter.class, cl)) {
                     if (adapter.getClass().getClassLoader() != cl) continue;
-                    if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
-                        continue;
-                    }
                     try {
+                        if (!"auto".equalsIgnoreCase(config.adapterId) && !config.adapterId.equals(adapter.id())) {
+                            continue;
+                        }
                         adapter.checkApiCompatibility();
-                    } catch (IllegalArgumentException | IllegalStateException incompatible) {
-                        failures.add(adapter.id() + ": " + incompatible.getMessage());
-                        continue;
+                        MatchResult result = adapter.inspectJar(serverJar);
+                        if (result.isCompatible()) {
+                            return new AdapterMatch(adapter, jar.toAbsolutePath().normalize(), result);
+                        }
+                        failures.add(adapter.id() + ": " + result.diagnostics());
+                    } catch (RuntimeException | LinkageError failure) {
+                        failures.add(jar.getFileName() + " (" + adapter.getClass().getName() + "): " + failure);
                     }
-                    MatchResult result = adapter.inspectJar(serverJar);
-                    if (result.isCompatible()) {
-                        return new AdapterMatch(adapter, jar.toAbsolutePath().normalize(), result);
-                    }
-                    failures.add(adapter.id() + ": " + result.diagnostics());
                 }
             } catch (java.util.ServiceConfigurationError | LinkageError | RuntimeException | IOException failure) {
                 failures.add(jar.getFileName() + ": " + failure);

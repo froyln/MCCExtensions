@@ -124,7 +124,9 @@ public class EndToEndAcceptanceIT {
         }
         Path adapter = home.resolve("adapters/other-server.jar");
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(adapter))) {
-            writeEntry(jar, "META-INF/services/" + ServerAdapter.class.getName(), FixtureAdapter.class.getName() + "\n");
+            writeEntry(jar, "META-INF/services/" + ServerAdapter.class.getName(),
+                    ThrowingAdapter.class.getName() + "\n" + FixtureAdapter.class.getName() + "\n");
+            writeClass(jar, ThrowingAdapter.class);
             writeClass(jar, FixtureIdentity.class);
             writeClass(jar, FixtureAdapter.class);
             writeClass(jar, FixturePatch.class);
@@ -166,7 +168,14 @@ public class EndToEndAcceptanceIT {
         public static String id() { return "fixture"; }
     }
 
-    public static final class FixtureAdapter implements ServerAdapter {
+    public static final class ThrowingAdapter extends FixtureAdapter {
+        @Override public String id() { return "throwing"; }
+        @Override public MatchResult inspectJar(Path serverJar) {
+            throw new IllegalArgumentException("Unsupported build");
+        }
+    }
+
+    public static class FixtureAdapter implements ServerAdapter {
         @Override public String id() { return FixtureIdentity.id(); }
         @Override public String version() { return "1.0.0"; }
         @Override public String supportedApiVersionRange() { return "^1.0.0"; }
