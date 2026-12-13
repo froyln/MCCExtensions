@@ -401,4 +401,12 @@ public class MockServerHarnessTest {
         assertEquals("", calls.toString());
         assertTrue(server.loadExtension(ctx -> {}, metadata("demo")));
     }
+
+    @Test
+    public void checksApiRangeBeforeInitialization() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        ExtensionMetadata meta = ExtensionMetadata.parse("{\"id\":\"demo\",\"name\":\"Test\","
+                + "\"version\":\"1.0.0\",\"entrypoint\":\"a.B\",\"apiVersion\":\"99.0.0\"}");
+        assertThrows(IllegalStateException.class, () -> server.loadExtension(ctx -> fail(), meta));
+    }
 }

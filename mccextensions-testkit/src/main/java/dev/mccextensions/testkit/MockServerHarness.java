@@ -1,5 +1,6 @@
 package dev.mccextensions.testkit;
 
+import dev.mccextensions.api.ApiVersion;
 import dev.mccextensions.api.Extension;
 import dev.mccextensions.api.ExtensionContext;
 import dev.mccextensions.api.ExtensionMetadata;
@@ -132,6 +133,9 @@ public final class MockServerHarness {
 
     public boolean loadExtension(Extension extension, ExtensionMetadata metadata) throws Exception {
         if (registrations.containsKey(extension)) throw new IllegalStateException("Extension already loaded");
+        if (!ApiVersion.CURRENT_SEMVER.satisfies(metadata.apiVersion())) {
+            throw new IllegalStateException("Unsupported API version: " + metadata.apiVersion());
+        }
         for (String required : metadata.capabilities().required()) {
             if (!capabilityNames.contains(required)) {
                 throw new IllegalStateException("Extension " + metadata.id() + " requires unsupported capability " + required);
