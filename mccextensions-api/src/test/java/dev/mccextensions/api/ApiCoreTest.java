@@ -210,4 +210,14 @@ public class ApiCoreTest {
             assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + ",\"" + field + "\":null}"));
         }
     }
+
+    @Test
+    public void conflictsMustNameValidExtensions() {
+        String base = "{\"id\":\"demo\",\"version\":\"1.0.0\",\"name\":\"Demo\",\"entrypoint\":\"a.B\","
+                + "\"apiVersion\":\"*\",\"conflicts\":[";
+        for (String invalid : new String[]{"null", "\"Bad Id\"", "\"\""}) {
+            assertThrows(IllegalArgumentException.class, () -> ExtensionMetadata.parse(base + invalid + "]}"));
+        }
+        assertEquals("another", ExtensionMetadata.parse(base + "\"another\"]}").conflicts().get(0));
+    }
 }

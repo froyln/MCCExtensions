@@ -218,6 +218,11 @@ public final class ExtensionMetadata {
         validateDependencies(dependencies.required());
         validateDependencies(dependencies.optional());
         if (conflicts == null) conflicts = new ArrayList<>();
+        for (String conflict : conflicts) {
+            if (conflict == null || !ID_PATTERN.matcher(conflict).matches()) {
+                throw new IllegalArgumentException("Invalid conflict id: " + conflict);
+            }
+        }
         if (exclusiveSlots == null) exclusiveSlots = new ArrayList<>();
         if (authors == null) authors = new ArrayList<>();
         if (exports == null) exports = new ArrayList<>();
