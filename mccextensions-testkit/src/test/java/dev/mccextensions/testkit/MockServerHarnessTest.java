@@ -429,4 +429,16 @@ public class MockServerHarnessTest {
             throw new IllegalStateException("task");
         }), metadata("demo")));
     }
+
+    @Test
+    public void shutdownFailureStillReleasesIdentity() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        Extension ext = new Extension() {
+            public void onInitialize(ExtensionContext ctx) {}
+            public void onShutdown(dev.mccextensions.api.ShutdownContext ctx) { throw new IllegalStateException(); }
+        };
+        server.loadExtension(ext, metadata("demo"));
+        server.shutdownExtension(ext);
+        assertTrue(server.loadExtension(ctx -> {}, metadata("demo")));
+    }
 }

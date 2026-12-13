@@ -225,7 +225,7 @@ public final class MockServerHarness {
         if (!registrations.containsKey(extension) || !stopping.add(extension)) return;
         try {
             dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SHUTTING_DOWN), lifecycleListeners.get(extension));
-            extension.onShutdown(() -> "test-shutdown");
+            notifyObserver("onShutdown", () -> extension.onShutdown(() -> "test-shutdown"));
         } finally {
             unregister(extension);
             stopping.remove(extension);
