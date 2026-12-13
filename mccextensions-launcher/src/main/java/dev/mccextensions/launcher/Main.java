@@ -147,6 +147,10 @@ public final class Main {
 
     private static int listExtensions(Path extensionsDir) throws IOException {
         if (!Files.isDirectory(extensionsDir)) {
+            if (!Files.notExists(extensionsDir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                System.err.println("Invalid extensions directory: " + extensionsDir);
+                return 2;
+            }
             System.out.println("No extensions directory at " + extensionsDir);
             return 0;
         }

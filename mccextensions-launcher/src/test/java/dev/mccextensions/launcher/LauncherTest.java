@@ -452,4 +452,11 @@ public class LauncherTest {
         assertEquals("on", config.serverDirectory);
         assertEquals("001", config.serverJar);
     }
+
+    @Test
+    public void listRejectsRegularFileAsDirectory() throws Exception {
+        Path home = tmp.newFolder().toPath();
+        Files.createFile(home.resolve("extensions"));
+        assertEquals(2, Main.execute(new String[]{"list", "--home", home.toString()}));
+    }
 }
