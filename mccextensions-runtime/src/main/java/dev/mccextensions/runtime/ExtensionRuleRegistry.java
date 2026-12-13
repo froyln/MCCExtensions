@@ -276,7 +276,7 @@ public final class ExtensionRuleRegistry {
     }
 
     public RuleSnapshot snapshot() {
-        Map<String, String> snap = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, String> snap = new java.util.TreeMap<>(java.util.Comparator.comparing(key -> key.toLowerCase(Locale.ENGLISH)));
         for (RegisteredRule<?> r : rules.values()) {
             snap.put(r.def.name(), r.getAsString());
         }

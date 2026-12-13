@@ -60,7 +60,7 @@ public final class MockServerHarness {
     private final Map<String, RuleEntry<?>> rules = new LinkedHashMap<>();
     private final Map<String, CommandSpec> commands = new LinkedHashMap<>();
     private final Map<Class<?>, List<EventListener<?>>> listeners = new LinkedHashMap<>();
-    private final Map<String, String> savedCarpetConf = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    private final Map<String, String> savedCarpetConf = new java.util.TreeMap<>(java.util.Comparator.comparing(key -> key.toLowerCase(Locale.ENGLISH)));
     private final List<MockTask> tickTasks = new ArrayList<>();
     private long tick;
     private final List<MockTask> delayedTasks = new ArrayList<>();
@@ -364,7 +364,7 @@ public final class MockServerHarness {
     }
 
     private RuleSnapshot snapshot() {
-        Map<String, String> snap = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, String> snap = new java.util.TreeMap<>(java.util.Comparator.comparing(key -> key.toLowerCase(Locale.ENGLISH)));
         for (RuleEntry<?> e : rules.values()) {
             snap.put(e.def.name(), RuleDefinition.formatValue(e.value));
         }

@@ -651,4 +651,14 @@ public class RuntimeCoreTest {
         registry.resetToVanilla(false);
         assertEquals("ops", registry.get("commandDemo"));
     }
+
+    @Test
+    public void snapshotUsesRegistryCaseRules() throws Exception {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        rules.register("demo", RuleDefinition.bool("i", true).desc("Latin").build());
+        rules.register("demo", RuleDefinition.bool("\u0131", false).desc("Dotless").build());
+        assertEquals(2, rules.snapshot().allValues().size());
+        assertEquals("true", rules.snapshot().get("I"));
+        assertEquals("false", rules.snapshot().get("\u0131"));
+    }
 }
