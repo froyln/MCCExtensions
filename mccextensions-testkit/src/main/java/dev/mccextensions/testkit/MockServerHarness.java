@@ -151,34 +151,41 @@ public final class MockServerHarness {
         boolean loaded = false;
         try {
             extension.onInitialize(ctx);
-            notifyLoaded(extension, existingRules);
-            loaded = true;
-            return true;
+            if (registrations.get(extension) != undoStack) return false;
+            notifyLoaded(extension, existingRules, undoStack);
+            loaded = registrations.get(extension) == undoStack;
+            return loaded;
         } finally {
-            if (!loaded) unregister(extension);
+            if (!loaded && registrations.get(extension) == undoStack) unregister(extension);
         }
     }
 
-    private void notifyLoaded(Extension extension, Set<String> existingRules) {
+    private void notifyLoaded(Extension extension, Set<String> existingRules, List<Runnable> registration) {
         // Apply saved carpet.conf values
         for (Map.Entry<String, String> e : new LinkedHashMap<>(savedCarpetConf).entrySet()) {
             if (!existingRules.contains(e.getKey().toLowerCase(Locale.ENGLISH))) {
+                if (registrations.get(extension) != registration) return;
                 setRule(e.getKey(), e.getValue(), true, DefaultAction.NONE);
             }
         }
+        if (registrations.get(extension) != registration) return;
         notifyObserver("onRulesApplied", () -> extension.onRulesApplied(snapshot()));
+        if (registrations.get(extension) != registration) return;
         notifyObserver("onServerLoaded", () -> extension.onServerLoaded(new ServerContext() {
             @Override public String serverModName() { return modName; }
             @Override public String minecraftVersion() { return "1.12.2"; }
             @Override public String adapterId() { return providerId; }
             @Override public int onlinePlayerCount() { return onlinePlayers.size(); }
         }));
+        if (registrations.get(extension) != registration) return;
         dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SERVER_LOADED), lifecycleListeners.get(extension));
+        if (registrations.get(extension) != registration) return;
         notifyObserver("onWorldsLoaded", () -> extension.onWorldsLoaded(new WorldContext() {
             @Override public String levelName() { return "world"; }
             @Override public Path worldDirectory() { return worldDir; }
             @Override public int dimensionCount() { return 3; }
         }));
+        if (registrations.get(extension) != registration) return;
         dispatch(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.WORLDS_LOADED), lifecycleListeners.get(extension));
     }
 

@@ -388,4 +388,17 @@ public class MockServerHarnessTest {
         server.advanceTimeMillis(1);
         assertEquals("ab", calls.toString());
     }
+
+    @Test
+    public void shutdownDuringInitEndsLoad() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        StringBuilder calls = new StringBuilder();
+        Extension ext = new Extension() {
+            public void onInitialize(ExtensionContext ctx) { server.shutdownExtension(this); }
+            public void onServerLoaded(dev.mccextensions.api.ServerContext ctx) { calls.append("loaded"); }
+        };
+        assertFalse(server.loadExtension(ext, metadata("demo")));
+        assertEquals("", calls.toString());
+        assertTrue(server.loadExtension(ctx -> {}, metadata("demo")));
+    }
 }
