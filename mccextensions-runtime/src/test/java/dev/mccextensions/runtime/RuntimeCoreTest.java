@@ -661,4 +661,15 @@ public class RuntimeCoreTest {
         assertEquals("true", rules.snapshot().get("I"));
         assertEquals("false", rules.snapshot().get("\u0131"));
     }
+
+    @Test
+    public void resetRestoresInitialStateEvenWhenValidatorRejectsIt() throws Exception {
+        ExtensionRuleRegistry rules = new ExtensionRuleRegistry();
+        rules.register("demo", RuleDefinition.bool("flag", false).desc("Test")
+                .validator((ctx, value) -> value ? ValidationResult.accept() : ValidationResult.reject("off")).build());
+        assertTrue(rules.set("flag", "true", false));
+        assertFalse(rules.set("flag", "false", false));
+        rules.resetToVanilla(false);
+        assertEquals("false", rules.get("flag"));
+    }
 }

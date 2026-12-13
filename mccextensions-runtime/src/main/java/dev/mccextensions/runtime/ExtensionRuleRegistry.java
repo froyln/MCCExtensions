@@ -158,7 +158,7 @@ public final class ExtensionRuleRegistry {
 
     @SuppressWarnings("unchecked")
     private boolean set(String ruleName, String rawValue, boolean fromConfig,
-                        java.util.function.BiPredicate<String, String> persist, boolean lockedReset) {
+                        java.util.function.BiPredicate<String, String> persist, boolean restoreDefault) {
         RegisteredRule<Object> r = (RegisteredRule<Object>) rules.get(ruleName.toLowerCase(Locale.ENGLISH));
         if (r == null) return false;
         Object parsed = RuleDefinition.parseValue(r.def.type(), rawValue);
@@ -170,7 +170,7 @@ public final class ExtensionRuleRegistry {
             @Override public boolean fromConfig() { return fromConfig; }
         };
 
-        if (!lockedReset && r.def.validator() != null) {
+        if (!restoreDefault && r.def.validator() != null) {
             try {
                 ValidationResult res = r.def.validator().validate(ctx, parsed);
                 if (res == null || !res.isValid()) {
@@ -243,8 +243,14 @@ public final class ExtensionRuleRegistry {
             if (isLockedCommand(r.def, carpetLocked)) {
                 set(r.def.name(), "false", false, null, true);
             } else {
-                set(r.def.name(), r.getDefaultAsString(), false);
+                set(r.def.name(), r.getDefaultAsString(), false, null, true);
             }
+        }
+    }
+
+    private void applyPreset(String name, String value) {
+        if (!set(name, value, false)) {
+            System.err.println("[MCCExtensions] Rule rejected preset for " + name);
         }
     }
 
@@ -252,7 +258,7 @@ public final class ExtensionRuleRegistry {
         resetToVanilla(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
             if (r.def.bugFixDefault() != null && !(isLockedCommand(r.def, carpetLocked))) {
-                set(r.def.name(), r.def.bugFixDefault(), false);
+                applyPreset(r.def.name(), r.def.bugFixDefault());
             }
         }
     }
@@ -261,7 +267,7 @@ public final class ExtensionRuleRegistry {
         resetToBugFixes(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
             if (r.def.creativeDefault() != null && !(isLockedCommand(r.def, carpetLocked))) {
-                set(r.def.name(), r.def.creativeDefault(), false);
+                applyPreset(r.def.name(), r.def.creativeDefault());
             }
         }
     }
@@ -270,7 +276,7 @@ public final class ExtensionRuleRegistry {
         resetToBugFixes(carpetLocked);
         for (RegisteredRule<?> r : rules.values()) {
             if (r.def.survivalDefault() != null && !(isLockedCommand(r.def, carpetLocked))) {
-                set(r.def.name(), r.def.survivalDefault(), false);
+                applyPreset(r.def.name(), r.def.survivalDefault());
             }
         }
     }
