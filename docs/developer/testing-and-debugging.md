@@ -13,6 +13,8 @@ assertEquals("true", harness.getRule("myRule"));
 
 Fire a `TickEvent` with phase `START` for each simulated tick. Repeating tasks run before event listeners and stop on cancellation or extension unload.
 
+Use `harness.advanceTimeMillis(5000)` to advance delayed tasks by five seconds without sleeping. The clock is independent of ticks. Immediate tasks run inline.
+
 ## 2. Static JAR Verification (`verifyExtensionJar`)
 
 ```bash

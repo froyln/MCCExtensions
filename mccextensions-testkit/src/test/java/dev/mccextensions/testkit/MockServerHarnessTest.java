@@ -292,4 +292,28 @@ public class MockServerHarnessTest {
         assertEquals("b||a||a|", order.toString());
         assertTrue(tasks[0].isCancelled());
     }
+
+    @Test
+    public void delayedTasksFollowVirtualTimeAndOwnership() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        StringBuilder calls = new StringBuilder();
+        Extension ext = ctx -> {
+            ctx.scheduler().scheduleAsync(() -> calls.append('z'), 20);
+            ctx.scheduler().scheduleAsync(() -> calls.append('x'), 1).cancel();
+            ctx.scheduler().scheduleAsync(() -> {
+                calls.append('a');
+                ctx.scheduler().scheduleAsync(() -> calls.append('c'), 2);
+            }, 5);
+            ctx.scheduler().scheduleAsync(() -> calls.append('b'), 5);
+        };
+        server.loadExtension(ext, metadata("demo"));
+        server.advanceTimeMillis(4);
+        assertEquals("", calls.toString());
+        server.advanceTimeMillis(3);
+        assertEquals("abc", calls.toString());
+        server.shutdownExtension(ext);
+        server.advanceTimeMillis(20);
+        assertEquals("abc", calls.toString());
+        assertThrows(IllegalArgumentException.class, () -> server.advanceTimeMillis(-1));
+    }
 }

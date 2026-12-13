@@ -63,6 +63,8 @@ public final class MockServerHarness {
     private final Map<String, String> savedCarpetConf = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private final List<MockTask> tickTasks = new ArrayList<>();
     private long tick;
+    private final List<MockTask> delayedTasks = new ArrayList<>();
+    private long elapsedMillis;
     private final List<String> broadcasts = new ArrayList<>();
     private final List<String> consoleCommands = new ArrayList<>();
     private final Map<Class<?>, Object> capabilityInstances = new LinkedHashMap<>();
@@ -301,6 +303,18 @@ public final class MockServerHarness {
         return spec.completer().complete(buildCommandContext(sender, spec.name(), args));
     }
 
+    public void advanceTimeMillis(long millis) {
+        if (millis < 0) throw new IllegalArgumentException("Time cannot move backwards");
+        long end = Math.addExact(elapsedMillis, millis);
+        while (!delayedTasks.isEmpty() && delayedTasks.get(0).due <= end) {
+            MockTask task = delayedTasks.remove(0);
+            task.owner.remove(task.cleanup);
+            elapsedMillis = task.due;
+            task.run();
+        }
+        elapsedMillis = end;
+    }
+
     public <T> void fireEvent(T event) {
         if (event instanceof TickEvent && ((TickEvent) event).phase() == TickEvent.Phase.START) {
             tick++;
@@ -469,8 +483,10 @@ public final class MockServerHarness {
             }
             @Override public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
                 ensureActive.run();
-                task.run();
-                return new DummyTaskHandle();
+                if (delayMillis <= 0) return runAsync(task);
+                MockTask pending = new MockTask(task, Math.addExact(elapsedMillis, delayMillis), 0, delayedTasks, undo);
+                delayedTasks.sort(java.util.Comparator.comparingLong(entry -> entry.due));
+                return pending;
             }
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
                 ensureActive.run();
