@@ -210,6 +210,9 @@ public final class RuleDefinition<T> {
         public Builder<T> options(String... opts) {
             this.options.clear();
             if (opts != null) {
+                if (Arrays.asList(opts).contains(null)) {
+                    throw new IllegalArgumentException("Null option for rule " + name);
+                }
                 this.options.addAll(Arrays.asList(opts));
             }
             return this;

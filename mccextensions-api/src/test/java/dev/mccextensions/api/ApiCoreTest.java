@@ -235,4 +235,10 @@ public class ApiCoreTest {
         assertThrows(IllegalArgumentException.class, () -> RuleDefinition.commandPermission("cmd", "ops")
                 .desc("Test").options("ops", "junk").build());
     }
+
+    @Test
+    public void rejectsNullOption() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> RuleDefinition.string("text", "ok")
+                .desc("Test").options("ok", null).build());
+    }
 }
