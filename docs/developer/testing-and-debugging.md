@@ -11,6 +11,8 @@ harness.loadExtension(new MyExtension(), meta);
 assertEquals("true", harness.getRule("myRule"));
 ```
 
+Fire a `TickEvent` with phase `START` for each simulated tick. Repeating tasks run before event listeners and stop on cancellation or extension unload.
+
 ## 2. Static JAR Verification (`verifyExtensionJar`)
 
 ```bash

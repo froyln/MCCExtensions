@@ -17,6 +17,7 @@ import dev.mccextensions.api.event.EventBus;
 import dev.mccextensions.api.event.EventListener;
 import dev.mccextensions.api.event.ServerLifecycleEvent;
 import dev.mccextensions.api.event.Subscription;
+import dev.mccextensions.api.event.TickEvent;
 import dev.mccextensions.api.rule.RuleChangeContext;
 import dev.mccextensions.api.rule.RuleChangeListener;
 import dev.mccextensions.api.rule.RuleDefinition;
@@ -60,6 +61,8 @@ public final class MockServerHarness {
     private final Map<String, CommandSpec> commands = new LinkedHashMap<>();
     private final Map<Class<?>, List<EventListener<?>>> listeners = new LinkedHashMap<>();
     private final Map<String, String> savedCarpetConf = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    private final List<MockTask> tickTasks = new ArrayList<>();
+    private long tick;
     private final List<String> broadcasts = new ArrayList<>();
     private final List<String> consoleCommands = new ArrayList<>();
     private final Map<Class<?>, Object> capabilityInstances = new LinkedHashMap<>();
@@ -299,6 +302,15 @@ public final class MockServerHarness {
     }
 
     public <T> void fireEvent(T event) {
+        if (event instanceof TickEvent && ((TickEvent) event).phase() == TickEvent.Phase.START) {
+            tick++;
+            for (MockTask task : new ArrayList<>(tickTasks)) {
+                if (!task.cancelled && task.due <= tick) {
+                    task.due = tick + task.period;
+                    task.run();
+                }
+            }
+        }
         dispatch(event, listeners.get(event.getClass()));
     }
 
@@ -463,7 +475,7 @@ public final class MockServerHarness {
             @Override public TaskHandle scheduleRepeatingTicks(Runnable task, int initialDelayTicks, int periodTicks) {
                 ensureActive.run();
                 if (periodTicks <= 0) throw new IllegalArgumentException("periodTicks must be > 0");
-                return new DummyTaskHandle();
+                return new MockTask(task, tick + 1 + Math.max(0, initialDelayTicks), periodTicks, tickTasks, undo);
             }
         };
 
@@ -509,6 +521,44 @@ public final class MockServerHarness {
             @Override public LifecycleService lifecycle() { return lifecycleService; }
             @Override public CapabilityRegistry capabilities() { return capRegistry; }
         };
+    }
+
+    private static final class MockTask implements Scheduler.TaskHandle {
+        private final Runnable action;
+        private final int period;
+        private final List<MockTask> queue;
+        private final List<Runnable> owner;
+        private final Runnable cleanup = this::cancel;
+        private long due;
+        private boolean cancelled;
+
+        MockTask(Runnable action, long due, int period, List<MockTask> queue, List<Runnable> owner) {
+            this.action = action;
+            this.due = due;
+            this.period = period;
+            this.queue = queue;
+            this.owner = owner;
+            queue.add(this);
+            owner.add(cleanup);
+        }
+
+        void run() {
+            try {
+                action.run();
+            } catch (Throwable failure) {
+                Logger.getLogger("mccextensions.test").log(java.util.logging.Level.WARNING,
+                        "Scheduled task failed", failure);
+            }
+        }
+
+        @Override public void cancel() {
+            if (cancelled) return;
+            cancelled = true;
+            queue.remove(this);
+            owner.remove(cleanup);
+        }
+
+        @Override public boolean isCancelled() { return cancelled; }
     }
 
     private static final class DummyTaskHandle implements Scheduler.TaskHandle {

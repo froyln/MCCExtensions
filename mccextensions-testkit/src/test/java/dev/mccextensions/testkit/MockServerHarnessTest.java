@@ -4,6 +4,8 @@ import dev.mccextensions.api.Extension;
 import dev.mccextensions.api.ExtensionContext;
 import dev.mccextensions.api.ExtensionMetadata;
 import dev.mccextensions.api.command.CommandSpec;
+import dev.mccextensions.api.event.TickEvent;
+import dev.mccextensions.api.service.Scheduler.TaskHandle;
 import dev.mccextensions.api.rule.RuleDefinition;
 import org.junit.Rule;
 import org.junit.Test;
@@ -268,5 +270,26 @@ public class MockServerHarnessTest {
         server.loadExtension(extension, metadata("demo"));
         server.shutdownExtension(extension);
         assertEquals(1, calls[0]);
+    }
+
+    @Test
+    public void repeatingTasksRunBeforeStartEventsUntilCancelledOrUnloaded() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        StringBuilder order = new StringBuilder();
+        TaskHandle[] tasks = new TaskHandle[2];
+        Extension ext = ctx -> {
+            tasks[0] = ctx.scheduler().scheduleRepeatingTicks(() -> order.append('a'), 1, 2);
+            tasks[1] = ctx.scheduler().scheduleRepeatingTicks(() -> order.append('b'), 0, 1);
+            ctx.events().subscribe(TickEvent.class, event -> order.append('|'));
+        };
+        server.loadExtension(ext, metadata("demo"));
+        server.fireEvent(new TickEvent(1, TickEvent.Phase.START));
+        server.fireEvent(new TickEvent(1, TickEvent.Phase.END));
+        tasks[1].cancel();
+        for (int i = 2; i <= 4; i++) server.fireEvent(new TickEvent(i, TickEvent.Phase.START));
+        server.shutdownExtension(ext);
+        server.fireEvent(new TickEvent(5, TickEvent.Phase.START));
+        assertEquals("b||a||a|", order.toString());
+        assertTrue(tasks[0].isCancelled());
     }
 }
