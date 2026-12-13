@@ -373,4 +373,19 @@ public class MockServerHarnessTest {
         server.shutdownExtension(ext);
         assertFalse(server.hasRule("active"));
     }
+
+    @Test
+    public void nestedAdvanceCannotRewindVirtualTime() throws Exception {
+        MockServerHarness server = new MockServerHarness(tmp.newFolder().toPath());
+        StringBuilder calls = new StringBuilder();
+        server.loadExtension(ctx -> {
+            ctx.scheduler().scheduleAsync(() -> server.advanceTimeMillis(20), 2);
+            ctx.scheduler().scheduleAsync(() -> calls.append('a'), 20);
+            ctx.scheduler().scheduleAsync(() -> calls.append('b'), 23);
+        }, metadata("demo"));
+        server.advanceTimeMillis(5);
+        assertEquals("a", calls.toString());
+        server.advanceTimeMillis(1);
+        assertEquals("ab", calls.toString());
+    }
 }

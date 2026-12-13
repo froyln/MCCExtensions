@@ -318,7 +318,7 @@ public final class MockServerHarness {
             elapsedMillis = task.due;
             task.run();
         }
-        elapsedMillis = end;
+        elapsedMillis = Math.max(elapsedMillis, end);
     }
 
     public <T> void fireEvent(T event) {
