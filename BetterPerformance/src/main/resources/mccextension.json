@@ -7,5 +7,5 @@
   "javaVersion": 8,
   "entrypoint": "dev.mccextensions.betterperformance.BetterPerformance",
   "apiVersion": "^1.0.0",
-  "capabilities": { "required": ["server.allocationOptimizations"] }
+  "capabilities": { "required": ["server.optimizationControls", "commands"] }
 }

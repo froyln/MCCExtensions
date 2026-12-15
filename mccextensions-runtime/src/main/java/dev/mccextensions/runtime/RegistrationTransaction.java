@@ -10,6 +10,7 @@ import java.util.List;
 public final class RegistrationTransaction {
     private final String extensionId;
     private List<Runnable> undoHandles = new ArrayList<>();
+    private final List<Runnable> unloadHandles = new ArrayList<>();
     private boolean rolledBack = false;
 
     public RegistrationTransaction(String extensionId) {
@@ -29,6 +30,17 @@ public final class RegistrationTransaction {
     public synchronized void recordUndo(Runnable undo) {
         ensureActive();
         if (undoHandles != null) undoHandles.add(undo);
+    }
+
+    synchronized void recordRegistration(Runnable undo) {
+        recordUndo(undo);
+        unloadHandles.add(undo);
+    }
+
+    synchronized void unload() {
+        if (rolledBack) return;
+        undoHandles = unloadHandles;
+        rollback();
     }
 
     synchronized void commit() {

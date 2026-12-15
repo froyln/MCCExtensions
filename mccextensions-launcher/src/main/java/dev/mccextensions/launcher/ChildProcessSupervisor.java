@@ -101,6 +101,10 @@ public final class ChildProcessSupervisor {
             }
             while (true) {
                 int exitCode = runSingleAttempt(java8Bin, serverDir, serverJar, extensionsDir, configDir, cacheDir, selected, console);
+                if (!managedByExternal && exitCode == LifecycleService.EXIT_CODE_REBOOT) {
+                    logLauncher("Server requested reboot. Starting a new child JVM.");
+                    continue;
+                }
                 if (!managedByExternal && config.stagedRestoreEnabled
                         && exitCode == LifecycleService.EXIT_CODE_STAGED_RESTORE
                         && StagedRestoreExecutor.hasPendingRestore(serverDir)) {

@@ -570,6 +570,11 @@ public class EndToEndAcceptanceIT {
             boolean ready = run.waitForLog("Done (", 45);
             assertTrue(run.logs(), ready);
             assertTrue(run.logs(), run.logs().contains("BetterPerformance enabled allocation optimizations"));
+            for (String option : Arrays.asList("enable false", "LightOptimization false", "enable true",
+                    "all false", "all true")) {
+                run.sendLine("BetterPerformance " + option);
+                assertTrue(run.logs(), run.waitForLog("BetterPerformance " + option.replace(' ', '='), 5));
+            }
             for (String rule : Arrays.asList("redstoneDustAlgorithm", "optimizedTileEntities", "newLight",
                     "optimizedTileEntityRemoval", "optimizedDespawnRange")) {
                 run.sendLine("carpet " + rule);

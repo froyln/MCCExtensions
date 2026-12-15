@@ -26,3 +26,7 @@ The agent installs the runtime and transformer before the child JAR's main class
 ## Install and verify
 
 Place the adapter JAR in `mccextensions/adapters/` with a distinct filename. Set `server.jar` and `server.args` in `config.yml`. Set `adapter.id` to your provider's ID for explicit selection, or leave it at `auto` to select the first compatible provider in filename order. Run `doctor` to verify inspection, then `run` to exercise the child JVM, hooks, capabilities, and clean shutdown. The launcher starts an executable JAR with `java -javaagent:… -jar …`. Adapters must support that launch shape. For servers requiring another Java version, configure `jvm.javaExecutable` and pass `--allow-unsupported-java` to `doctor` and `run`. Verify the combination against the actual server build.
+
+## Runtime optimization controls
+
+Adapters advertising `server.optimizationControls` must register `OptimizationControls` in the capability registry. Start with all groups off. Snapshot the supplied groups on each call and bypass disabled optimizations even when their caches are warm. Existing allocations can retain their capacity. Keep the older `server.allocationOptimizations` service available for extensions that only enable all groups.

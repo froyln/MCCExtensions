@@ -22,6 +22,35 @@ public final class RuntimeScheduler implements Scheduler {
         return t;
     });
 
+    private int running;
+    private boolean paused;
+
+    synchronized boolean busy() {
+        return running != 0 || asyncExecutor.getActiveCount() != 0 ||
+                asyncExecutor.getQueue().stream().anyMatch(task ->
+                        ((java.util.concurrent.Delayed) task).getDelay(TimeUnit.NANOSECONDS) <= 0);
+    }
+
+    synchronized boolean pauseIfIdle() {
+        if (busy()) return false;
+        paused = true;
+        return true;
+    }
+
+    private void runAsyncTask(Runnable task) {
+        synchronized (this) {
+            if (paused) return;
+            running++;
+        }
+        try {
+            runSafe(task);
+        } finally {
+            synchronized (this) {
+                running--;
+            }
+        }
+    }
+
     public RuntimeScheduler() {
         asyncExecutor.setRemoveOnCancelPolicy(true);
     }
@@ -36,13 +65,13 @@ public final class RuntimeScheduler implements Scheduler {
 
     @Override
     public TaskHandle runAsync(Runnable task) {
-        ScheduledFuture<?> future = asyncExecutor.schedule(() -> runSafe(task), 0L, TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> future = asyncExecutor.schedule(() -> runAsyncTask(task), 0L, TimeUnit.MILLISECONDS);
         return new FutureTaskHandle(future);
     }
 
     @Override
     public TaskHandle scheduleAsync(Runnable task, long delayMillis) {
-        ScheduledFuture<?> future = asyncExecutor.schedule(() -> runSafe(task), Math.max(0L, delayMillis), TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> future = asyncExecutor.schedule(() -> runAsyncTask(task), Math.max(0L, delayMillis), TimeUnit.MILLISECONDS);
         return new FutureTaskHandle(future);
     }
 
