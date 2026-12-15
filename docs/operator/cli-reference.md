@@ -42,12 +42,3 @@ java -jar mccextensions.jar [global options] <command> [command args]
 ## Interrupted restores
 
 The launcher records an attempt ID in the pending manifest and places a matching receipt inside the staged world. The filesystem must support atomic replacement of the manifest. If cleanup stops after the world moves into place, leave both files intact and rerun the restore. The launcher recognizes the receipt and clears the request without replacing the world again. Check launcher output for any retained cleanup paths.
-
-## Server administration
-
-Use the console or an account with operator level 4. The lowercase alias `/mccextensions` also works.
-
-- `/MCCExtensions reload` rescans the extensions directory, checks dependencies and reloads all extensions without disconnecting players. Replace JARs by moving new files into place. Wait for backup jobs to finish first. Reload resets in-memory extension state and reapplies saved extension rules from carpet.conf. It does not reload the launcher or adapter.
-- `/MCCExtensions reboot` saves and stops the server. The standalone launcher starts a new server JVM after the old one exits with code 76. Players must reconnect. Under MCDR, use the external supervisor to restart.
-
-Discovery errors leave the current extensions running. If initialization fails after unload under fail-fast policy, fix the reported problem and run reload again. The management command remains available.

@@ -58,13 +58,12 @@ public final class MCCExtensionsRuntime {
 
     private final ExtensionRuleRegistry ruleRegistry = new ExtensionRuleRegistry();
     private final LosslessCarpetConfStore confStore = new LosslessCarpetConfStore();
-    private volatile RuntimeEventBus eventBus = new RuntimeEventBus();
-    private volatile RuntimeScheduler scheduler = new RuntimeScheduler();
+    private final RuntimeEventBus eventBus = new RuntimeEventBus();
+    private final RuntimeScheduler scheduler = new RuntimeScheduler();
 
     private final List<LoadedExtension> loadedExtensions = new ArrayList<>();
     private final AtomicBoolean initialized = new AtomicBoolean(false);
     private final AtomicBoolean shutdownDone = new AtomicBoolean(false);
-    private final AtomicBoolean managing = new AtomicBoolean();
     private volatile ServerBridge bridge;
     private volatile int recordedExitCode = 0;
 
@@ -151,10 +150,7 @@ public final class MCCExtensionsRuntime {
         }
 
         try {
-            if (adapter.supportedCapabilities(adapterConfig).contains("commands")) {
-                bridge.registerCommand(adminCommand());
-            }
-            loadAndInitializeExtensions(discoverExtensions());
+            loadAndInitializeExtensions();
         } catch (Throwable t) {
             System.err.println("[MCCExtensions] FATAL: Extension initialization failed: " + t.getMessage());
             t.printStackTrace(System.err);
@@ -162,95 +158,19 @@ public final class MCCExtensionsRuntime {
         }
     }
 
-    CommandSpec adminCommand() {
-        return CommandSpec.builder("MCCExtensions").aliases("mccextensions")
-                .usage("/MCCExtensions <reload|reboot>").requiredOpLevel(4)
-                .completer(ctx -> {
-                    List<String> matches = new ArrayList<>();
-                    if (ctx.args().length <= 1) {
-                        String prefix = ctx.args().length == 0 ? "" : ctx.args()[0].toLowerCase(java.util.Locale.ROOT);
-                        for (String action : new String[]{"reload", "reboot"}) {
-                            if (action.startsWith(prefix)) matches.add(action);
-                        }
-                    }
-                    return matches;
-                })
-                .executor(ctx -> {
-                    if (!ctx.sender().hasPermission(4, "MCCExtensions")) {
-                        ctx.sender().sendMessage("Operator level 4 required.");
-                        return;
-                    }
-                    String action = ctx.args().length == 1 ? ctx.args()[0] : "";
-                    if (!"reload".equalsIgnoreCase(action) && !"reboot".equalsIgnoreCase(action)) {
-                        ctx.sender().sendMessage("Usage: /MCCExtensions <reload|reboot>");
-                        return;
-                    }
-                    if (shutdownDone.get() || recordedExitCode != 0 || !managing.compareAndSet(false, true)) {
-                        ctx.sender().sendMessage("A server lifecycle operation is already in progress.");
-                        return;
-                    }
-                    try {
-                        if ("reload".equalsIgnoreCase(action)) {
-                            ctx.sender().sendMessage(reloadExtensions());
-                        } else if (adapterConfig.managedByExternalSupervisor() || bridge.lifecycle().isManagedByExternalSupervisor()) {
-                            ctx.sender().sendMessage("Restart the server through its external supervisor.");
-                        } else {
-                            if (scheduler.busy()) {
-                                ctx.sender().sendMessage("Extension tasks are running. Retry reboot when they finish.");
-                                return;
-                            }
-                            ctx.sender().sendMessage("Rebooting server. Reconnect after startup.");
-                            recordExitCode(LifecycleService.EXIT_CODE_REBOOT);
-                            try {
-                                bridge.lifecycle().requestShutdown();
-                            } catch (RuntimeException failure) {
-                                recordedExitCode = 0;
-                                throw failure;
-                            }
-                        }
-                    } finally {
-                        managing.set(false);
-                    }
-                }).build();
-    }
-
-    private String reloadExtensions() throws IOException {
-        if (!Files.isDirectory(extensionsDir) || !Files.isReadable(extensionsDir)) throw new IOException("Missing extensions directory");
-        List<ExtensionDiscovery.DiscoveredExtension> ordered = discoverExtensions();
-        LosslessCarpetConfStore.ParsedConf conf = confStore.read(bridge.carpetConfPath());
-        if (!scheduler.pauseIfIdle()) return "Extension tasks are running. Retry reload when they finish.";
-        unloadExtensions("extension-reload");
-        eventBus = new RuntimeEventBus();
-        scheduler = new RuntimeScheduler();
-        try {
-            loadAndInitializeExtensions(ordered);
-            ruleRegistry.applySavedRules(conf);
-            onAfterApplyCarpetConf();
-            onServerLoaded();
-            onWorldsLoaded();
-        } catch (Exception | LinkageError failure) {
-            unloadExtensions("reload-failed");
-            eventBus = new RuntimeEventBus();
-            scheduler = new RuntimeScheduler();
-            throw new IOException("Reload failed. Extensions are offline. Fix the error and retry: " + failure, failure);
-        }
-        return "Reloaded " + loadedExtensions.size() + " of " + ordered.size() + " extensions.";
-    }
-
-    private List<ExtensionDiscovery.DiscoveredExtension> discoverExtensions() throws IOException {
+    private void loadAndInitializeExtensions() throws IOException {
         ExtensionDiscovery discovery = new ExtensionDiscovery();
         Set<String> supportedCaps = adapter.supportedCapabilities(adapterConfig);
         List<ExtensionDiscovery.DiscoveredExtension> discovered = discovery.discover(
                 extensionsDir, adapter.id(), adapter.version(), supportedCaps);
 
-        return new DependencyResolver().resolve(discovered);
-    }
-
-    private void loadAndInitializeExtensions(List<ExtensionDiscovery.DiscoveredExtension> ordered) throws IOException {
-        if (ordered.isEmpty()) {
+        if (discovered.isEmpty()) {
             System.out.println("[MCCExtensions] No extensions found in " + extensionsDir);
             return;
         }
+
+        DependencyResolver resolver = new DependencyResolver();
+        List<ExtensionDiscovery.DiscoveredExtension> ordered = resolver.resolve(discovered);
 
         Map<String, ExtensionClassLoader> loadersById = new LinkedHashMap<>();
         Set<String> failedIds = new LinkedHashSet<>();
@@ -403,10 +323,6 @@ public final class MCCExtensionsRuntime {
         if (!shutdownDone.compareAndSet(false, true)) {
             return;
         }
-        unloadExtensions(reason);
-    }
-
-    private void unloadExtensions(String reason) {
         eventBus.post(new ServerLifecycleEvent(ServerLifecycleEvent.Stage.SHUTTING_DOWN));
         eventBus.close();
         ShutdownContext ctx = () -> reason == null ? "server-stop" : reason;
@@ -420,9 +336,7 @@ public final class MCCExtensionsRuntime {
         }
         scheduler.shutdown();
         for (int i = loadedExtensions.size() - 1; i >= 0; i--) {
-            LoadedExtension ext = loadedExtensions.get(i);
-            ext.transaction.unload();
-            closeQuietly(ext.classLoader);
+            closeQuietly(loadedExtensions.get(i).classLoader);
         }
         loadedExtensions.clear();
     }
@@ -444,7 +358,7 @@ public final class MCCExtensionsRuntime {
                 synchronized (tx) {
                     ensureActive(tx);
                     RuleHandle<T> handle = ruleRegistry.register(meta.id(), definition);
-                    tx.recordRegistration(() -> ruleRegistry.unregister(definition.name()));
+                    tx.recordUndo(() -> ruleRegistry.unregister(definition.name()));
                     return handle;
                 }
             }
@@ -459,7 +373,7 @@ public final class MCCExtensionsRuntime {
             synchronized (tx) {
                 ensureActive(tx);
                 Runnable undo = bridge.registerCommand(spec);
-                tx.recordRegistration(undo);
+                tx.recordUndo(undo);
             }
         };
 

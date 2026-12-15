@@ -238,18 +238,6 @@ public final class ExtensionRuleRegistry {
         return false;
     }
 
-    void applySavedRules(LosslessCarpetConfStore.ParsedConf conf) {
-        if (conf.isLocked()) {
-            for (RegisteredRule<?> rule : rules.values()) {
-                if (isLockedCommand(rule.def, true)) set(rule.def.name(), "false", true, null, true);
-            }
-        }
-        conf.activeEntries(name -> {
-            RegisteredRule<?> rule = rules.get(name.toLowerCase(Locale.ENGLISH));
-            return rule != null && !isLockedCommand(rule.def, conf.isLocked());
-        }).forEach((name, value) -> set(name, value, true));
-    }
-
     public void resetToVanilla(boolean carpetLocked) {
         for (RegisteredRule<?> r : rules.values()) {
             if (isLockedCommand(r.def, carpetLocked)) {
